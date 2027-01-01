@@ -281,6 +281,29 @@ test('曦月殿 UI 优化：城市悬停签、进攻虚线、区域水印、图�
   assert.match(game, /国库白银（按两计）/);
 });
 
+test('钢琴皮肤自定义：6 套预设 + 自定义 8 色配色盘 + 持久化 + 实时预览', () => {
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  assert.match(gs, /var PIANO_SKINS = \{/);
+  for (const id of ['xuan', 'ebony', 'celadon', 'vermilion', 'moon', 'sakura']) assert.match(gs, new RegExp(id + ": \\{ name:"));
+  for (const k of ['wTop', 'wBot', 'wPress', 'bTop', 'bBot', 'bPress', 'text', 'board']) assert.match(gs, new RegExp("'" + k + "'"));
+  assert.match(gs, /data-gs="skin-toggle"/);
+  assert.match(gs, /id="gs-skin-panel"/);
+  assert.match(gs, /data-gs-skin=/);
+  assert.match(gs, /function applyPianoSkin\(\)/);
+  assert.match(gs, /function renderSkinPanel\(\)/);
+  assert.match(gs, /function setPianoSkin\(id, silent\)/);
+  assert.match(gs, /function randomPianoSkin\(\)/);
+  assert.match(gs, /pianoSkin: 'moyun\.gs\.pianoSkin', pianoSkinCustom: 'moyun\.gs\.pianoSkinCustom'/);
+  assert.match(gs, /--pk-w1/);
+  assert.match(gs, /--pk-bp1/);
+  assert.match(css, /\.gs-skin-panel/);
+  assert.match(css, /\.gs-skin-presets/);
+  assert.match(css, /\.gs-skin-editor/);
+  assert.match(css, /var\(--pk-w1\)/);
+  assert.match(css, /var\(--pk-board1\)/);
+});
+
 test('高山流水：在线音乐下载（当前曲目 + 列表按钮，桌面/安卓原生保存）', () => {
   const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
   assert.match(gs, /downloadSong\(song\)/);

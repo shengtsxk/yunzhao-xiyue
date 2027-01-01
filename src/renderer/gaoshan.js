@@ -315,6 +315,7 @@
   var STORE_KEYS = {
     favs: 'moyun.gs.favs', history: 'moyun.gs.history', searches: 'moyun.gs.searches',
     scores: 'moyun.gs.scores', lyrics: 'moyun.gs.lyricsCollapsed', downloads: 'moyun.gs.downloads',
+    pianoSkin: 'moyun.gs.pianoSkin', pianoSkinCustom: 'moyun.gs.pianoSkinCustom',
   };
   function readStore(key, fallback) {
     try {
@@ -328,10 +329,95 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) { /* ignore */ }
   }
 
+  // ---- 钢琴皮肤：6 套内置国风预设 + 自定义 8 色配色盘（本地持久化） ----
+  var PIANO_SKINS = {
+    xuan: { name: '宣纸古韵', desc: '暖白宣纸 × 朱砂按音', c: { wTop: '#fffdf7', wBot: '#e6dbc5', wPress: '#ecbda4', bTop: '#3d362f', bBot: '#110f0c', bPress: '#94402f', text: '#4f4133', board: '#e9e1d2' } },
+    ebony: { name: '乌木玄漆', desc: '象牙白键 × 黑漆乌木', c: { wTop: '#ffffff', wBot: '#e4e4e2', wPress: '#c8a45c', bTop: '#2c2c2c', bBot: '#050505', bPress: '#9a7b3a', text: '#222222', board: '#242220' } },
+    celadon: { name: '青瓷冰玉', desc: '天青釉色 × 碧玉按音', c: { wTop: '#f7fffb', wBot: '#cfe6dc', wPress: '#7fbfae', bTop: '#2f5b52', bBot: '#14322c', bPress: '#3f8f7d', text: '#2d4f46', board: '#d8eae2' } },
+    vermilion: { name: '朱砂漆金', desc: '朱红琴台 × 泥金按音', c: { wTop: '#fff8ec', wBot: '#efd9b8', wPress: '#e05a3a', bTop: '#5a1a12', bBot: '#200806', bPress: '#c9a14a', text: '#5a2d1c', board: '#7a231a' } },
+    moon: { name: '月夜霜蓝', desc: '霜蓝键面 × 鎏金按音', c: { wTop: '#f6fbff', wBot: '#c5d8ec', wPress: '#6f9ed6', bTop: '#1e2a44', bBot: '#0a1020', bPress: '#d6b25e', text: '#24364f', board: '#16233c' } },
+    sakura: { name: '樱雪粉黛', desc: '樱粉键面 × 绛红按音', c: { wTop: '#fffafc', wBot: '#f6dce4', wPress: '#e58aa4', bTop: '#6b3d4c', bBot: '#2e161f', bPress: '#c65d7b', text: '#5b3340', board: '#f3e1e8' } },
+  };
+  var PIANO_SKIN_ORDER = ['xuan', 'ebony', 'celadon', 'vermilion', 'moon', 'sakura'];
+  var PIANO_SKIN_FIELDS = [
+    { k: 'wTop', l: '白键亮面' }, { k: 'wBot', l: '白键暗面' }, { k: 'wPress', l: '白键按音' }, { k: 'bTop', l: '黑键亮面' },
+    { k: 'bBot', l: '黑键暗面' }, { k: 'bPress', l: '黑键按音' }, { k: 'text', l: '键帽字色' }, { k: 'board', l: '琴台底色' },
+  ];
+  function normalizeHex(v, fb) {
+    var s = String(v == null ? '' : v).trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(s)) return ('#' + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2) + s.charAt(3) + s.charAt(3)).toLowerCase();
+    return fb;
+  }
+  function hexRgb(h) {
+    var s = normalizeHex(h, '#000000');
+    return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+  }
+  function rgbHex(r, g, b) {
+    function q(n) { var v = Math.max(0, Math.min(255, Math.round(n))); return (v < 16 ? '0' : '') + v.toString(16); }
+    return '#' + q(r) + q(g) + q(b);
+  }
+  function mixHex(a, b, t) {
+    var A = hexRgb(a); var B = hexRgb(b); var k = Math.max(0, Math.min(1, Number(t) || 0));
+    return rgbHex(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k);
+  }
+  function rgbaHex(h, a) { var c = hexRgb(h); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+  function hslHex(h, s, l) {
+    var H = ((h % 360) + 360) % 360 / 360; var S = s / 100; var L = l / 100;
+    function hue(p, q, t) { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; }
+    var r; var g; var b;
+    if (S === 0) { r = g = b = L; } else {
+      var q2 = L < 0.5 ? L * (1 + S) : L + S - L * S; var p2 = 2 * L - q2;
+      r = hue(p2, q2, H + 1 / 3); g = hue(p2, q2, H); b = hue(p2, q2, H - 1 / 3);
+    }
+    return rgbHex(r * 255, g * 255, b * 255);
+  }
+  function sanitizeSkinPalette(obj) {
+    var base = PIANO_SKINS.xuan.c; var out = {};
+    Object.keys(base).forEach(function (k) { out[k] = normalizeHex(obj && obj[k], base[k]); });
+    return out;
+  }
+  function customPalette() { return sanitizeSkinPalette(GS.skinCustom); }
+  function activeSkinPalette() {
+    if (GS.pianoSkin === 'custom') return customPalette();
+    var sk = PIANO_SKINS[GS.pianoSkin] || PIANO_SKINS.xuan;
+    return sk.c;
+  }
+  function skinCssVars(c) {
+    var wTop = c.wTop; var wBot = c.wBot; var wPress = c.wPress; var bTop = c.bTop; var bBot = c.bBot; var bPress = c.bPress;
+    return {
+      '--pk-w1': wTop, '--pk-w2': mixHex(wTop, wBot, 0.55), '--pk-w3': wBot,
+      '--pk-wp1': mixHex(wPress, '#ffffff', 0.24), '--pk-wp2': wPress, '--pk-wp3': mixHex(wPress, '#000000', 0.12),
+      '--pk-b1': bTop, '--pk-b2': mixHex(bTop, bBot, 0.68), '--pk-b3': bBot,
+      '--pk-bp1': bPress, '--pk-bp2': mixHex(bPress, '#000000', 0.26),
+      '--pk-border': mixHex(wBot, '#2a1f14', 0.35),
+      '--pk-text': c.text, '--pk-muted': mixHex(c.text, wBot, 0.48),
+      '--pk-hint': mixHex(bTop, '#fff7e6', 0.82), '--pk-hint-on': mixHex(bPress, '#ffffff', 0.86),
+      '--pk-glow': rgbaHex(bPress, 0.55), '--pk-glow-soft': rgbaHex(bPress, 0.26),
+      '--pk-accent': mixHex(bPress, '#000000', 0.12),
+      '--pk-next-w1': mixHex(wPress, '#ffffff', 0.58), '--pk-next-w2': mixHex(wPress, '#ffffff', 0.24),
+      '--pk-next-b1': mixHex(bPress, '#000000', 0.02), '--pk-next-b2': mixHex(bPress, '#000000', 0.32),
+      '--pk-board1': mixHex(c.board, '#ffffff', 0.30), '--pk-board2': mixHex(c.board, '#000000', 0.03),
+      '--pk-board-border': mixHex(c.board, '#2a1f14', 0.22),
+    };
+  }
+  function skinThumbVars(c) {
+    return '--pk-w1:' + c.wTop + ';--pk-w2:' + c.wBot + ';--pk-wp1:' + mixHex(c.wPress, '#ffffff', 0.25) +
+      ';--pk-b1:' + c.bTop + ';--pk-b2:' + c.bBot + ';--pk-bp1:' + c.bPress + ';--pk-board1:' + c.board +
+      ';--pk-border:' + mixHex(c.wBot, '#2a1f14', 0.35) + ';';
+  }
+  function skinThumbHtml(c) {
+    var esc = function (x) { return String(x).replace(/[&<>"]/g, function (m) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]; }); };
+    return '<span class="gs-skin-thumb" style="' + esc(skinThumbVars(c)) + '"><i class="tw"></i><i class="tw"></i><i class="tw"></i><i class="tw"></i><i class="tb b1"></i><i class="tb b2"></i><i class="tb b3"></i></span>';
+  }
+
   var GS = {
     mounted: false, root: null, floatDisc: null, nowBar: null,
     ctx: null, bus: null, master: null, volume: 0.82,
     timbre: 'piano', kbBase: 48, kbVel: 0.8, keyWidth: 42,
+    pianoSkin: (function () { var sk = readStore(STORE_KEYS.pianoSkin, 'xuan'); return (sk === 'custom' || PIANO_SKINS[sk]) ? sk : 'xuan'; })(),
+    skinCustom: (function () { var cu = readStore(STORE_KEYS.pianoSkinCustom, null); return (cu && typeof cu === 'object') ? sanitizeSkinPalette(cu) : null; })(),
+    skinPanelOpen: false,
     sustain: false, spaceDown: false,
     voices: new Map(), activeMidis: new Set(), sustained: new Set(),
     pointerNotes: new Map(), kbDown: new Map(),
@@ -754,6 +840,84 @@
     });
     var octLabel = GS.root && $('#gs-oct-label', GS.root);
     if (octLabel) octLabel.textContent = '键位 ' + midiName(GS.kbBase) + ' – ' + midiName(GS.kbBase + 28);
+  }
+
+  // ---- 钢琴皮肤应用与面板渲染 ----
+  function applyPianoSkin() {
+    if (!GS.root) return;
+    var scroller = $('#gs-piano-scroll', GS.root);
+    if (!scroller) return;
+    var pal = activeSkinPalette();
+    var vars = skinCssVars(pal);
+    Object.keys(vars).forEach(function (k) { scroller.style.setProperty(k, vars[k]); });
+    scroller.dataset.skin = GS.pianoSkin;
+    var piano = $('#gs-piano', GS.root);
+    if (piano) piano.dataset.skin = GS.pianoSkin;
+    var btn = $('#gs-skin-btn', GS.root);
+    if (btn) { var nm = GS.pianoSkin === 'custom' ? '自定义' : (PIANO_SKINS[GS.pianoSkin] || PIANO_SKINS.xuan).name; btn.title = '钢琴皮肤：' + nm + '（点击换肤 / 自定义配色）'; }
+  }
+  function renderSkinPanel() {
+    var host = GS.root && $('#gs-skin-panel', GS.root);
+    if (!host) return;
+    host.hidden = !GS.skinPanelOpen;
+    var btn = $('#gs-skin-btn', GS.root);
+    if (btn) btn.classList.toggle('on', GS.skinPanelOpen);
+    if (!GS.skinPanelOpen) return;
+    var cur = GS.pianoSkin;
+    var html = '<div class="gs-skin-head"><div><b>钢琴皮肤</b><span>点选预设立即换肤 · 自定义配色自动保存在本机</span></div>' +
+      '<button type="button" class="btn btn-sm" data-gs="skin-close">收起</button></div><div class="gs-skin-presets">';
+    PIANO_SKIN_ORDER.forEach(function (id) {
+      var sk = PIANO_SKINS[id];
+      html += '<button type="button" class="gs-skin-chip' + (cur === id ? ' on' : '') + '" data-gs="skin" data-skin="' + id + '" title="' + sk.name + ' · ' + sk.desc + '">' +
+        skinThumbHtml(sk.c) + '<b>' + sk.name + '</b></button>';
+    });
+    var cc = customPalette();
+    html += '<button type="button" class="gs-skin-chip gs-skin-chip-custom' + (cur === 'custom' ? ' on' : '') + '" data-gs="skin-custom" title="自定义 · 自选 8 色配色盘"><span class="gs-skin-thumb-wrap" id="gs-skin-custom-thumb">' +
+      skinThumbHtml(cc) + '</span><b>自定义</b></button></div>';
+    if (cur === 'custom') {
+      html += '<div class="gs-skin-editor">';
+      PIANO_SKIN_FIELDS.forEach(function (f) {
+        html += '<label class="gs-skin-color"><span>' + f.l + '</span><em class="gs-skin-hex" data-hex-for="' + f.k + '">' + cc[f.k] + '</em><input type="color" data-gs-skin="' + f.k + '" value="' + cc[f.k] + '" aria-label="' + f.l + '"></label>';
+      });
+      html += '</div><div class="gs-skin-editor-foot"><span class="gs-skin-tip">拖动取色器即时生效，当前配色已自动保存为「自定义」琴肤；下方琴键实时预览。</span>' +
+        '<button type="button" class="btn btn-sm" data-gs="skin-random">✦ 随机国风配色</button>' +
+        '<button type="button" class="btn btn-sm" data-gs="skin-reset">恢复默认宣纸</button></div>';
+    } else {
+      var sk2 = PIANO_SKINS[cur] || PIANO_SKINS.xuan;
+      html += '<div class="gs-skin-editor-foot"><span class="gs-skin-tip">当前：' + sk2.name + ' · ' + sk2.desc + '。点「自定义」可调出 8 色配色盘（白键亮/暗/按音、黑键亮/暗/按音、键帽字色、琴台底色）。</span></div>';
+    }
+    host.innerHTML = html;
+  }
+  function setPianoSkin(id, silent) {
+    if (id === 'custom') {
+      if (!GS.skinCustom) {
+        GS.skinCustom = sanitizeSkinPalette(activeSkinPalette());
+        writeStore(STORE_KEYS.pianoSkinCustom, GS.skinCustom);
+      }
+      GS.pianoSkin = 'custom';
+    } else if (PIANO_SKINS[id]) {
+      GS.pianoSkin = id;
+    } else return;
+    writeStore(STORE_KEYS.pianoSkin, GS.pianoSkin);
+    applyPianoSkin();
+    renderSkinPanel();
+    if (!silent) toast('琴肤切换：' + (GS.pianoSkin === 'custom' ? '自定义' : PIANO_SKINS[GS.pianoSkin].name));
+  }
+  function randomPianoSkin() {
+    var h = Math.floor(Math.random() * 360);
+    var h2 = (h + (Math.random() < 0.5 ? 155 : 28) + Math.floor(Math.random() * 36)) % 360;
+    var h3 = (h + 180 + Math.floor(Math.random() * 50)) % 360;
+    GS.skinCustom = sanitizeSkinPalette({
+      wTop: hslHex(h, 52, 97), wBot: hslHex(h, 42, 86), wPress: hslHex(h2, 58, 62),
+      bTop: hslHex(h3, 34, 27), bBot: hslHex(h3, 40, 10), bPress: hslHex(h2, 62, 48),
+      text: hslHex(h, 36, 24), board: hslHex(h, 32, 82),
+    });
+    GS.pianoSkin = 'custom';
+    writeStore(STORE_KEYS.pianoSkinCustom, GS.skinCustom);
+    writeStore(STORE_KEYS.pianoSkin, 'custom');
+    applyPianoSkin();
+    renderSkinPanel();
+    toast('已生成随机国风琴肤，可继续微调八色');
   }
 
   function centerPiano(midi) {
@@ -2267,9 +2431,11 @@
                 '<button class="btn btn-sm" type="button" data-gs="sustain" id="gs-sustain-btn">延音 关</button>' +
                 '<button class="btn btn-sm" type="button" data-gs="kw-minus">键窄</button>' +
                 '<button class="btn btn-sm" type="button" data-gs="kw-plus">键宽</button>' +
+                '<button class="btn btn-sm gs-skin-btn" type="button" id="gs-skin-btn" data-gs="skin-toggle" title="钢琴皮肤：预设换肤 / 自定义配色">🎨 琴肤</button>' +
               '</div>' +
             '</div>' +
           '</div>' +
+          '<div class="gs-skin-panel" id="gs-skin-panel" hidden></div>' +
           '<div class="gs-follow-bar" id="gs-follow-bar" hidden></div>' +
           '<div class="gs-piano-scroll" id="gs-piano-scroll">' +
             '<div class="gs-piano" id="gs-piano"></div>' +
@@ -2367,6 +2533,12 @@
       if (act === 'sustain') { setSustain(!GS.sustain); return; }
       if (act === 'kw-minus') { setKeyWidth(GS.keyWidth - 3); return; }
       if (act === 'kw-plus') { setKeyWidth(GS.keyWidth + 3); return; }
+      if (act === 'skin-toggle') { GS.skinPanelOpen = !GS.skinPanelOpen; renderSkinPanel(); return; }
+      if (act === 'skin-close') { GS.skinPanelOpen = false; renderSkinPanel(); return; }
+      if (act === 'skin') { setPianoSkin(t.dataset.skin); return; }
+      if (act === 'skin-custom') { setPianoSkin('custom'); return; }
+      if (act === 'skin-reset') { setPianoSkin('xuan'); return; }
+      if (act === 'skin-random') { randomPianoSkin(); return; }
       if (act === 'rec') { if (GS.rec.on) stopRecording(); else startRecording(); return; }
       if (act === 'rec-play') { replayRecording(t.dataset.id); return; }
       if (act === 'rec-wav') { exportRecordingWav(t.dataset.id); return; }
@@ -2442,6 +2614,23 @@
         return;
       }
       if (el.id === 'gs-metro-bpm') { setMetronomeBpm(el.value); return; }
+      if (el.dataset && el.dataset.gsSkin) {
+        if (!GS.skinCustom) GS.skinCustom = sanitizeSkinPalette(activeSkinPalette());
+        var tk = el.dataset.gsSkin;
+        if (Object.prototype.hasOwnProperty.call(GS.skinCustom, tk)) {
+          GS.skinCustom[tk] = normalizeHex(el.value, GS.skinCustom[tk]);
+          GS.pianoSkin = 'custom';
+          writeStore(STORE_KEYS.pianoSkinCustom, GS.skinCustom);
+          writeStore(STORE_KEYS.pianoSkin, 'custom');
+          applyPianoSkin();
+          var hexLab = $('[data-hex-for="' + tk + '"]', root);
+          if (hexLab) hexLab.textContent = GS.skinCustom[tk];
+          var cthumb = $('#gs-skin-custom-thumb', root);
+          if (cthumb) cthumb.innerHTML = skinThumbHtml(GS.skinCustom);
+          $$('.gs-skin-chip', root).forEach(function (ch) { ch.classList.toggle('on', ch.classList.contains('gs-skin-chip-custom')); });
+        }
+        return;
+      }
     });
     root.addEventListener('change', function (e) {
       var el = e.target;
@@ -2567,6 +2756,8 @@
     bindFloatDisc();
     bindNowBar();
     renderPiano();
+    applyPianoSkin();
+    renderSkinPanel();
     renderChips();
     renderSearchHistory();
     renderScore();
