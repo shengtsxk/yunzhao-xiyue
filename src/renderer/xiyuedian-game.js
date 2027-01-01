@@ -3399,16 +3399,38 @@
       if (G.battle) G.battle.drag = null;
       if (G.scenCam) G.scenCam.drag = null;
     });
+    function scZoomAt(p, factor) {
+      const cam = G.scenCam;
+      const oldD = cam.dist;
+      const newD = clamp(oldD * factor, 0.18, 3.9);
+      // 舆图模式：以光标所在位置为锚点缩放，鼠标指向哪座城就放大到哪座城
+      if (G._scen2D && G._scenBase === 'image' && p) {
+        const zkOld = (1.92 / oldD) || 1;
+        const zkNew = (1.92 / newD) || 1;
+        const ux = (p.x - MAP_FIT.cx) / (MAP_FIT.w * zkOld);
+        const uy = (p.y - MAP_FIT.cy) / (MAP_FIT.h * zkOld);
+        cam.tx = clamp(cam.tx + ux * (1 - zkOld / zkNew) / 0.55, -1.05, 1.05);
+        cam.tz = clamp(cam.tz + uy * (1 - zkOld / zkNew) / 0.55, -1.05, 1.05);
+      }
+      cam.dist = newD;
+      scFollowTerrain(cam);
+      cam.last = performance.now();
+    }
     canvas.addEventListener('wheel', (ev) => {
       if (G.loading || G.trans) return;
       if (G.screen !== 'scenario') return;
       ev.preventDefault();
-      const cam = G.scenCam;
       const inDir = (ev.deltaY || 0) < 0;
-      cam.dist = clamp(cam.dist * (inDir ? 0.82 : 1.20), 0.18, 3.9);
-      scFollowTerrain(cam);
-      cam.last = performance.now();
+      scZoomAt(toLocal(ev), inDir ? 0.82 : 1.20);
     }, { passive: false });
+    canvas.addEventListener('dblclick', (ev) => {
+      if (G.loading || G.trans || G.modal) return;
+      if (G.screen !== 'scenario' || !G.scen || G.scen.finished) return;
+      const p = toLocal(ev);
+      if (p.x < MAP_FIT.x || p.x > MAP_FIT.x + MAP_FIT.w || p.y < MAP_FIT.y || p.y > MAP_FIT.y + MAP_FIT.h) return;
+      ev.preventDefault();
+      scZoomAt(p, 0.66);
+    });
     // 触屏：双指捏合缩放（放大可进入城景层级）；旧版 WebView 无 PointerEvent 时同时承担单指点击/拖拽
     let xyPinch = null;
     let xyPinchLifted = false;
@@ -4208,15 +4230,6 @@
       const sz = scCityIconSize(cam);
       const dk = scDetailK(cam);
       const pulse = 0.6 + 0.4 * Math.sin(t * 5);
-      if (sel != null && ca[sel]) {
-        ctx.save(); ctx.strokeStyle = `rgba(244,200,96,${pulse})`; ctx.lineWidth = 2.6 + dk * 1.4;
-        ctx.beginPath(); ctx.arc(ca[sel].x, ca[sel].y - sz * 0.48, sz * 0.78, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-      }
-      targets.forEach((i) => {
-        const a = ca[i]; if (!a) return;
-        ctx.save(); ctx.strokeStyle = `rgba(255,170,60,${0.45 + 0.4 * pulse})`; ctx.lineWidth = 2 + dk;
-        ctx.beginPath(); ctx.arc(a.x, a.y - sz * 0.48, sz * 0.56, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-      });
       // 都城：金色双环与题签在全部城池贴图之后绘制，确保不被密集城池遮挡
       const capMap = capitalMapFor(S);
       // 所有城池：同一贴图、同一尺寸，按归属着色；继续放大后渐变为城景详图（每城同一幅）
@@ -4253,6 +4266,31 @@
           ctx.beginPath(); ctx.arc(a.x, a.y - sz * 0.35, sz * 0.3, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
           ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,249,236,.95)'; ctx.stroke();
         }
+      }
+      // 选中城池与可攻邻城：图标之上画金环、进攻虚线，目标更醒目
+      if (sel != null && ca[sel]) {
+        const sa = ca[sel];
+        ctx.save();
+        ctx.strokeStyle = `rgba(248,208,110,${0.72 + 0.28 * pulse})`; ctx.lineWidth = 2.4 + dk * 1.6;
+        ctx.shadowColor = 'rgba(150,38,30,.35)'; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.arc(sa.x, sa.y - sz * 0.48, Math.max(sz * 0.86, 11), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        targets.forEach((i) => {
+          const a = ca[i]; if (!a) return;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(246,206,104,.82)'; ctx.lineWidth = 1.5 + dk * 0.8; ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(sa.x, sa.y - sz * 0.48); ctx.lineTo(a.x, a.y - sz * 0.48); ctx.stroke();
+          ctx.setLineDash([]);
+          // 箭头
+          const ang = Math.atan2((a.y - sz * 0.48) - (sa.y - sz * 0.48), a.x - sa.x);
+          const tx = a.x - Math.cos(ang) * Math.max(sz * 0.75, 12); const ty = a.y - sz * 0.48 - Math.sin(ang) * Math.max(sz * 0.75, 12);
+          ctx.translate(tx, ty); ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -4); ctx.lineTo(-4, 4); ctx.closePath();
+          ctx.fillStyle = 'rgba(246,206,104,.92)'; ctx.fill();
+          ctx.restore();
+          ctx.save();
+          ctx.strokeStyle = `rgba(255,142,56,${0.55 + 0.4 * pulse})`; ctx.lineWidth = 2 + dk;
+          ctx.beginPath(); ctx.arc(a.x, a.y - sz * 0.48, Math.max(sz * 0.64, 9), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        });
       }
       // 城池名：全部同一字号（11px），按位置贪心避让（不遮挡任何城池贴图）；放大后全部显现
       const icons = [];
@@ -4357,6 +4395,40 @@
         else { ctx.moveTo(bx - 5, by - ch); ctx.lineTo(bx + 5, by - ch); ctx.lineTo(bx, by - ch - 6); }
         ctx.closePath(); ctx.fillStyle = 'rgba(150,38,30,.97)'; ctx.fill();
       });
+      // 桌面端悬停：高亮最近城池并浮出信息签（名称/归属/守军/人口/都城）
+      if (G._scenBase === 'image' && G.mouse && !G.scenCam.drag && !G.modal && G.mouse.x >= MAP_FIT.x && G.mouse.x <= MAP_FIT.x + MAP_FIT.w && G.mouse.y >= MAP_FIT.y && G.mouse.y <= MAP_FIT.y + MAP_FIT.h) {
+        let hi = -1; let hd = 1e9;
+        const rad = Math.max(sz * 0.95, 13);
+        for (let i = 0; i < CITIES.length; i += 1) {
+          const a = ca[i]; if (!a) continue;
+          const dx = G.mouse.x - a.x; const dy = G.mouse.y - (a.y - sz * 0.45);
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < rad && d < hd) { hd = d; hi = i; }
+        }
+        if (hi >= 0 && ca[hi]) {
+          const ha = ca[hi]; const hc = CITIES[hi]; const hown = scCityOwner(S, hi);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,250,228,.95)'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(ha.x, ha.y - sz * 0.48, Math.max(sz * 0.82, 11), 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+          const capNm = capMap.get(hi);
+          const l1 = (capNm ? `都 · ${capNm}（${hc[0]}）` : hc[0]) + '  ' + scOwnerName(S, hown);
+          const l2 = `守军 ${scCityGar(S, hi)} · 人口 ${fmtPop(hc[5])}${hown === 'p' ? ' · 点选，再点邻城攻取' : ''}`;
+          ctx.font = `700 12px ${FONT}`;
+          const w1 = ctx.measureText(l1).width;
+          ctx.font = `500 10.5px ${FONT}`;
+          const w2 = ctx.measureText(l2).width;
+          const tw2 = Math.max(w1, w2) + 20; const th2 = 42;
+          let tx2 = ha.x + 14; if (tx2 + tw2 > MAP_FIT.x + MAP_FIT.w - 6) tx2 = ha.x - 14 - tw2;
+          tx2 = Math.max(MAP_FIT.x + 6, tx2);
+          let ty2 = ha.y - sz - 14 - th2; if (ty2 < MAP_FIT.y + 6) ty2 = ha.y + 8;
+          ctx.save(); ctx.shadowColor = 'rgba(20,12,4,.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+          rr(ctx, tx2, ty2, tw2, th2, 9); ctx.fillStyle = 'rgba(32,24,15,.93)'; ctx.fill(); ctx.restore();
+          rr(ctx, tx2, ty2, tw2, th2, 9); ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(230,196,124,.78)'; ctx.stroke();
+          txt(ctx, l1, tx2 + 10, ty2 + 15, { size: 12, weight: 700, color: '#ffedc4', maxW: tw2 - 20 });
+          txt(ctx, l2, tx2 + 10, ty2 + 32, { size: 10.5, color: '#e6d7ba', maxW: tw2 - 20 });
+        }
+      }
     }
 
     function drawScenario(t) {
@@ -4381,6 +4453,24 @@
       if (anchors && anchors.ok) {
         if (G._scenBase === 'image') {
           ctx.save(); rr(ctx, MAP_FIT.x, MAP_FIT.y, MAP_FIT.w, MAP_FIT.h, 14); ctx.clip();
+          // 九域水墨地名水印（位于城池贴图之下；点击地名可直接选中该域）
+          REGIONS.forEach((r) => {
+            const an = anchors[r.id]; if (!an) return;
+            const bx = an.bx; const by = an.by;
+            if (bx < MAP_FIT.x + 30 || bx > MAP_FIT.x + MAP_FIT.w - 30 || by < MAP_FIT.y + 30 || by > MAP_FIT.y + MAP_FIT.h - 30) return;
+            const isSel = S.selected === r.id;
+            ctx.save();
+            ctx.font = `900 17px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillStyle = isSel ? 'rgba(150,38,30,.55)' : 'rgba(48,34,20,.20)';
+            ctx.fillText(r.name.split('').join(' '), bx, by + 2);
+            ctx.strokeStyle = isSel ? 'rgba(196,140,40,.85)' : 'rgba(96,72,40,.18)'; ctx.lineWidth = isSel ? 1.6 : 1;
+            const half = 22;
+            ctx.beginPath(); ctx.moveTo(bx - half, by + 15); ctx.lineTo(bx + half, by + 15); ctx.stroke();
+            if (isSel) {
+              ctx.beginPath(); ctx.arc(bx, by + 2, 26, 0, Math.PI * 2); ctx.setLineDash([5, 4]); ctx.stroke();
+            }
+            ctx.restore();
+          });
           drawScenario3DOverlay(t, S, anchors);
           ctx.restore();
         } else drawScenario3DOverlay(t, S, anchors);
@@ -4433,18 +4523,18 @@
       panel(ctx, 14, 56, 1244, 44, { fill: 'rgba(252,247,236,.94)', r: 12, lw: 1.1 });
       ctx.restore();
       const cells = [
-        { l: '黄金', v: st.goldOZ + '两', c: C.gold },
-        { l: '白银', v: st.silverTael + '两', c: S.gold < 0 ? C.red : C.ink },
-        { l: '粮草', v: String(st.food), c: S.food < 0 ? C.red : C.ink },
-        { l: '税收', v: st.tax + '/回合', c: C.jade },
-        { l: '民心', v: String(st.morale), c: st.morale < 30 ? C.red : C.red2 },
-        { l: '征兵', v: '可征' + st.recruit, c: C.ink },
-        { l: '吸引力', v: String(st.attraction), c: C.gold },
-        { l: '影响力', v: String(st.influence), c: C.blue },
-        { l: '综合实力', v: String(st.power), c: C.red },
-        { l: '科技', v: String(st.tech), c: C.jade },
-        { l: '人口', v: fmtPop(st.pop), c: C.ink },
-        { l: '面积', v: fmtAreaBrief(st.area), c: C.ink },
+        { l: '黄金', v: st.goldOZ + '两', c: C.gold, tip: '国库黄金（按两计）：岁入盈余与贸易所得，用于宫廷开支与高阶国策。' },
+        { l: '白银', v: st.silverTael + '两', c: S.gold < 0 ? C.red : C.ink, tip: '国库白银（按两计）：征兵、修桥修营修补给、出兵与实施政策的主要开销。' },
+        { l: '粮草', v: String(st.food), c: S.food < 0 ? C.red : C.ink, tip: '粮草：由农田与商贸补给，征兵与出征行军都会消耗。' },
+        { l: '税收', v: st.tax + (S.duel ? '/时' : '/回合'), c: C.jade, tip: S.duel ? '实时对局中按时间自动入账：约每 4 秒结算一小笔岁入。' : '每回合岁入：受税率、商贸、科技与民心共同影响。' },
+        { l: '民心', v: String(st.morale), c: st.morale < 30 ? C.red : C.red2, tip: '民心影响税收、征兵与民变风险；低于 30 容易爆发民变与造反。' },
+        { l: '征兵', v: '可征' + st.recruit, c: C.ink, tip: '可征兵力池：受人口、民心与征兵政策影响，征兵会消耗白银与粮草。' },
+        { l: '吸引力', v: String(st.attraction), c: C.gold, tip: '吸引力：影响人才来投、诸侯归附与外交好感。' },
+        { l: '影响力', v: String(st.influence), c: C.blue, tip: '影响力：影响结盟、号令诸侯与外交谈判的成功率。' },
+        { l: '综合实力', v: String(st.power), c: C.red, tip: '综合实力：由兵力、经济、疆域、科技与民心综合评估，可作争霸参考。' },
+        { l: '科技', v: String(st.tech), c: C.jade, tip: '科技：提升税收、兵力成长与政策效果。' },
+        { l: '人口', v: fmtPop(st.pop), c: C.ink, tip: '人口：所辖全部城池人口合计，是征税与征兵的根基。' },
+        { l: '面积', v: fmtAreaBrief(st.area), c: C.ink, tip: `疆域 ${st.cities} 城 · 人口 ${fmtPop(st.pop)} · 精确面积 ${fmtArea(st.area)}` },
       ];
       const cw = 100.4; const cgap = 3;
       cells.forEach((cl, i) => {
@@ -4453,8 +4543,25 @@
         txt(ctx, cl.l, x + 6, y + 10, { size: 9, color: C.faint });
         const vs = String(cl.v);
         txt(ctx, vs, x + 6, y + 26, { size: vs.length > 10 ? 9.5 : (vs.length > 7 ? 11 : 13), weight: 700, color: cl.c, maxW: w - 4 });
-        if (cl.l === '面积') G.hot(x, y, w, h, () => G.toast(`疆域 ${st.cities} 城 · 人口 ${fmtPop(st.pop)} · 精确面积 ${fmtArea(st.area)}`));
+        G.hot(x, y, w, h, () => G.toast(cl.tip || cl.l));
       });
+
+      // 左侧留白：图例小笺（都城 / 我军 / 其他势力）
+      rr(ctx, 14, 140, 138, 92, 10); ctx.fillStyle = 'rgba(252,247,236,.86)'; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(176,138,62,.45)'; ctx.stroke();
+      txt(ctx, '图 例', 83, 157, { size: 11, align: 'center', weight: 700, color: C.ink });
+      ctx.beginPath(); ctx.moveTo(28, 165); ctx.lineTo(138, 165); ctx.strokeStyle = 'rgba(176,138,62,.35)'; ctx.stroke();
+      // 都城：金环
+      ctx.beginPath(); ctx.arc(35, 180, 6, 0, Math.PI * 2); ctx.fillStyle = '#f2cf78'; ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#9a6b1e'; ctx.stroke();
+      txt(ctx, '都城（金环题签）', 48, 180, { size: 9.8, color: C.ink2 });
+      // 我军
+      rr(ctx, 29, 193, 12, 10, 2); ctx.fillStyle = C.red; ctx.fill();
+      txt(ctx, '我军（朱红）', 48, 198, { size: 9.8, color: C.ink2 });
+      // 其他势力
+      rr(ctx, 29, 208, 12, 10, 2); ctx.fillStyle = '#3f7d5c'; ctx.fill();
+      rr(ctx, 35, 211, 12, 10, 2); ctx.fillStyle = '#5a6f9a'; ctx.strokeStyle = '#f4e9d2'; ctx.lineWidth = 1; ctx.stroke();
+      txt(ctx, '其他势力/中立', 48, 216, { size: 9.8, color: C.ink2 });
 
       // 操作提示（左侧留白处小笺，不遮地图）
       rr(ctx, 14, 566, 138, 54, 10); ctx.fillStyle = 'rgba(252,247,236,.78)'; ctx.fill();
@@ -4720,7 +4827,7 @@
       const S = G.scen; if (!S || S.finished || G.modal) return;
       if (!duelGuard(G, S)) return;
       const reg = S.regions[id];
-      if (reg.owner === 'p') { S.selected = id; S.selCity = null; S.tab = 'city'; S.panelOpen = true; return; }
+      if (reg.owner === 'p') { S.selected = id; S.selCity = null; S.tab = 'city'; return; }
       if (S.selCity != null && scCityOwner(S, S.selCity) === 'p') { G.toast('点相邻的敌城即可出兵攻取；点己方地域名可改为整域出兵'); return; }
       if (!S.selected) G.toast('先点选己方地域或城池，再点相邻敌境出兵');
       else if (!ADJ[S.selected].includes(id)) G.toast('只能进攻与我方相邻的地域');
@@ -4731,7 +4838,7 @@
       if (!duelGuard(G, S)) return;
       const c = CITIES[i]; const owner = scCityOwner(S, i); const ri = c[2]; const rid = REGIONS[ri].id;
       if (owner === 'p') {
-        S.selCity = i; S.selected = rid; S.tab = 'city'; S.panelOpen = true;
+        S.selCity = i; S.selected = rid; S.tab = 'city';
         G.toast(`${c[0]} · 守军 ${scCityGar(S, i)} · 人口 ${fmtPop(c[5])} · 面积 ${fmtArea(c[6])}`);
         return;
       }
@@ -4745,7 +4852,7 @@
       for (let k = 0; k < CITIES.length; k += 1) if (scCityOwner(S, k) === 'p' && adj[k].includes(i)) { if (best < 0 || S.cGar[k] > S.cGar[best]) best = k; }
       if (best >= 0) {
         if (S.cGar[best] < 10) { G.toast(`${CITIES[best][0]}守军不足，先征兵再出征`); return; }
-        S.selCity = best; S.panelOpen = true;
+        S.selCity = best;
         G.modal = { t: 'cityAttack', from: best, to: i, strat: null, page: 0 };
         return;
       }

@@ -193,7 +193,7 @@ test('中国古代模拟器 2.3：顶部数据面板、全国 984 城、加强 A
 test('1.6.2 / 游戏 2.4：全屏可拖拽缩放地图、城市可实际占领', () => {
   assert.match(game, /function drawScenario3DOverlay\(t, S, anchors\)/);
   assert.match(game, /cam\.tx = clamp\(cam\.tx - \(Math\.cos\(cam\.yaw\) \* dx/);
-  assert.match(game, /cam\.dist = clamp\(cam\.dist \* \(inDir \? 0\.82 : 1\.20\), 0\.18, 3\.9\)/);
+  assert.match(game, /scZoomAt\(toLocal\(ev\), inDir \? 0\.82 : 1\.20\)/);
   assert.match(game, /anchors\.cities = cityA/);
   assert.match(game, /function clickCity\(i\)/);
   assert.match(game, /function scCityAttack\(G, from, to, stratId\)/);
@@ -267,6 +267,18 @@ test('1.8.0 曦月殿：各朝代专属历史舆图与城市标注', () => {
     const p = path.join(root, 'src/renderer/assets/xiyue/maps', k + '.jpg');
     assert.ok(fs.existsSync(p) && fs.statSync(p).size > 200000, '缺少朝代地图：' + k);
   }
+});
+
+test('曦月殿 UI 优化：城市悬停签、进攻虚线、区域水印、图例、光标锚点缩放', () => {
+  assert.match(game, /function scZoomAt\(p, factor\)/);
+  assert.match(game, /canvas\.addEventListener\('wheel'/);
+  assert.match(game, /canvas\.addEventListener\('dblclick'/);
+  assert.match(game, /桌面端悬停：高亮最近城池并浮出信息签/);
+  assert.match(game, /都 · \$\{capNm\}/);
+  assert.match(game, /选中城池与可攻邻城：图标之上画金环、进攻虚线/);
+  assert.match(game, /九域水墨地名水印/);
+  assert.match(game, /图 例/);
+  assert.match(game, /国库白银（按两计）/);
 });
 
 test('高山流水：在线音乐下载（当前曲目 + 列表按钮，桌面/安卓原生保存）', () => {
