@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+release/
+docs/screenshots/
+platforms/android/build/
+platforms/android/assets/
+platforms/android/engine/
+platforms/android/keystore/
+platforms/android/.gradle/
+platforms/ios/MoyunLauncher/WebAssets/
+*.apk
+*.idsig
+*.log
+.DS_Store
+
+!launcher/hotfix/*.zip

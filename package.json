@@ -1,0 +1,25 @@
+{
+  "name": "yunzhao-xiyue-launcher",
+  "productName": "云昭·曦月",
+  "version": "1.8.0",
+  "description": "云昭·曦月 · 水墨风 Minecraft Java 版启动器（桌面端 / Android / iOS）",
+  "main": "bootstrap.js",
+  "author": "InkVerse Studio",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "validate:joystick": "node scripts/validate-control-layout.js",
+    "rebuild:fonts": "python3 scripts/build-fonts.py",
+    "pack:linux": "node scripts/build-desktop.js linux-x64",
+    "pack:win": "node scripts/build-desktop.js win32-x64",
+    "pack:android": "bash scripts/build-android.sh",
+    "pack:ios": "bash scripts/build-ios-package.sh",
+    "pack:hotfix": "node scripts/pack-hotfix.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "resedit": "3.1.1"
+  }
+}

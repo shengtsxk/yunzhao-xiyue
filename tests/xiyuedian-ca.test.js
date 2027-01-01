@@ -1,0 +1,465 @@
+'use strict';
+// 《中国古代模拟器》（曦月殿 2.0）结构与页面/联机/CSP/版本断言
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.join(__dirname, '..');
+const game = fs.readFileSync(path.join(root, 'src/renderer/xiyuedian-game.js'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+
+test('曦月殿已移除全部旧角色，改为中国古代模拟器', () => {
+  for (const old of ['云裳', '墨影忍传', '墨刃', '白羽', '赤霞', '忍者']) {
+    assert.equal(game.includes(old), false, `game should not contain ${old}`);
+    assert.equal(app.includes(old), false, `app should not contain ${old}`);
+  }
+  assert.match(game, /window\.XiyueGame = \{/);
+  assert.match(game, /title: '中国古代模拟器'/);
+  assert.match(game, /mount\(container, opts\)/);
+  assert.match(app, /中国古代模拟器/);
+});
+
+test('剧本模式：六个朝代剧本、胜利目标与沙盘操作齐全', () => {
+  for (const s of ['横扫六合', '凿空西域', '开元盛世', '靖康烽烟', '永乐盛景', '群雄逐鹿']) assert.match(game, new RegExp(s));
+  assert.match(game, /胜利目标/);
+  assert.match(game, /行动点/);
+  assert.match(game, /结束本回合/);
+  assert.match(game, /劝农/);
+  assert.match(game, /施政/);
+  assert.match(game, /scCheck\(G\)/);
+  assert.match(game, /localStorage\.setItem\(STORAGE_KEY/);
+});
+
+test('争雄模式：匹配、房间码、自由指挥与六种政策', () => {
+  assert.match(game, /快速匹配/);
+  assert.match(game, /创建房间/);
+  assert.match(game, /加入房间/);
+  assert.match(game, /房间码/);
+  assert.match(game, /applyOrder\(/);
+  assert.match(game, /focusTarget\(/);
+  for (const p of ['征兵令', '火攻', '箭雨', '伏兵', '固守', '急行军']) assert.match(game, new RegExp(p));
+  for (const st of ['猛攻', '奇谋', '坚守']) assert.match(game, new RegExp(st));
+  assert.match(game, /wss:\/\/broker\.emqx\.io:8084\/mqtt/);
+  assert.match(game, /ws:\/\/broker\.emqx\.io:8083\/mqtt/);
+});
+
+test('曦月殿已开放：入口直通《中国古代模拟器》，可进入并返回启动器', () => {
+  assert.match(html, /data-route="xiyuedian"[\s\S]{0,200}<b>曦月殿<\/b>/);
+  assert.match(app, /xiyuedian: \{ title: '曦月殿'/);
+  assert.match(app, /<h2 class="wait-title">曦月殿<\/h2>/);
+  assert.match(app, /data-action="xiyue-play">\$\{icon\('play'\)\}进入曦月殿 · 开始游玩/);
+  assert.match(app, /case 'xiyue-close-game'/);
+  assert.match(html, /id="xy-layer-exit"/);
+  assert.match(app, /window\.XiyueGame\.mount\(layer, \{/);
+  assert.match(app, /layer\.classList\.add\('open'\)/);
+  assert.match(app, /layer\.classList\.remove\('open'\)/);
+});
+
+test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.0', () => {
+  assert.match(html, /connect-src 'self' https: http: ws: wss: xiyue:/);
+  assert.match(html, /media-src 'self' blob: https: http:\/\/127\.0\.0\.1:\* moyunmusic: xiyue:/);
+  assert.equal(pkg.version, '1.8.0');
+});
+
+test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐谱、录音与左上角小音碟', () => {
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(root, 'src/main/preload.js'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.js'), 'utf8');
+  const bridge = fs.readFileSync(path.join(root, 'src/renderer/bridge.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  // 导航与页面
+  assert.match(html, /data-route="gaoshan"/);
+  assert.match(html, /<script src="gaoshan\.js"><\/script>/);
+  assert.match(app, /gaoshan: \{ title: '高山流水'/);
+  assert.match(app, /window\.Gaoshan\.mount/);
+  // 88 键：A0(21) - C8(108)
+  assert.match(gs, /MIDI_MIN = 21, MIDI_MAX = 108/);
+  assert.match(gs, /电脑键盘/);
+  assert.match(gs, /class="gs-key gs-key-white"/);
+  // 音色与合成
+  for (const t of ['piano', 'guqin', 'guzheng', 'chime']) assert.match(gs, new RegExp(t + ':'));
+  assert.match(gs, /createConvolver/);
+  // 在线曲库与歌词
+  assert.match(gs, /music\.163\.com\/api\/search\/get\/web/);
+  assert.match(gs, /api\/song\/lyric/);
+  assert.match(gs, /parseLrc/);
+  assert.match(gs, /gs-lyric-line/);
+  assert.match(main, /handle\('music:api'/);
+  assert.match(main, /handle\('music:resolve'/);
+  assert.match(main, /protocol\.handle\('moyunmusic'/);
+  assert.match(main, /scheme: 'moyunmusic'/);
+  assert.match(main, /MUSIC_API_HOSTS/);
+  assert.match(preload, /'music:api'/);
+  assert.match(bridge, /music: \{/);
+  // 小音碟（左上角快捷入口）
+  assert.match(html, /id="gs-float-disc"/);
+  assert.match(gs, /data-gs="disc-toggle"/);
+  assert.match(gs, /gs-mini-disc/);
+  // 乐谱（简谱 + 示范高亮）
+  for (const sc of ['高山流水', '梅花三弄', '阳关三叠', '平沙落雁', '茉莉花']) assert.match(gs, new RegExp(sc));
+  assert.match(gs, /gs-jp-token/);
+  assert.match(gs, /示范演奏/);
+  // 录音 / 回放 / WAV
+  assert.match(gs, /startRecording/);
+  assert.match(gs, /replayRecording/);
+  assert.match(gs, /exportRecordingWav/);
+  assert.match(gs, /encodeWav/);
+  assert.match(gs, /audio\/wav/);
+  // 样式
+  assert.match(css, /\.gs-piano-scroll/);
+  assert.match(css, /\.gs-mini-disc/);
+  assert.match(css, /\.gs-float-disc/);
+  assert.match(css, /\.wait-title/);
+  // 版本
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=31/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '26'/);
+});
+
+test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资源相同', () => {
+  assert.match(game, /class SandTable3D/);
+  assert.match(game, /getContext\('webgl'/);
+  assert.match(game, /CHINA_OUTLINE/);
+  assert.match(game, /拖动平移 · 滚轮\/双指缩放 · 继续放大见城景 · 右键旋转/);
+  assert.match(game, /ensureScene3D/);
+  assert.match(game, /BATTLE_BASE_A = \{ nx: 0\.11, ny: 0\.36/);
+  assert.match(game, /BATTLE_BASE_B = \{ nx: 0\.72, ny: 0\.65/);
+  assert.match(game, /bmNearestWalkable/);
+  assert.match(game, /bmRiverSlow/);
+  assert.match(game, /公平开局：双方兵力 12 队、军令 6、营帐 1500、开局据城/);
+  // 三种风格数值完全拉平
+  assert.equal((game.match(/atk: 1, point: 1, cost: 0, fx: 1, baseHp: 1, dmgTaken: 1/g) || []).length, 3);
+  assert.match(game, /version: '2\.4\.2'/);
+});
+
+test('中国古代模拟器 2.2：337 城、100 政策六类、36 计、17 朝剧本与全屏兵法', () => {
+  // 城市数据
+  const m = game.match(/const CITIES = (\[.*?\]);/s);
+  assert.ok(m, 'CITIES array');
+  const cities = JSON.parse(m[1]);
+  assert.ok(cities.length >= 900, `cities ${cities.length}`);
+  for (const c of cities) assert.equal(c.length, 8);
+  const major = cities.filter((c) => c[7] === 1);
+  assert.ok(major.length >= 320, `major ${major.length}`);
+  const totalArea = major.reduce((a, c) => a + c[6], 0);
+  assert.ok(totalArea > 8e12 && totalArea < 1.1e13, '陆地面积（平方米）量级正确');
+  assert.ok(cities.every((c) => c[6] % 1 === 0), '面积精确到平方米（整数）');
+  for (const name of ['西安', '香港', '澳门', '台北', '乌鲁木齐', '三亚', '哈尔滨', '昆山', '义乌', '神木']) assert.ok(cities.some((c) => c[0] === name), name);
+  // 政策 100 条、六大类
+  for (const cat of ['政治', '经济', '文化', '外交', '基本国策', '军事']) assert.match(game, new RegExp("name: '" + cat + "'"));
+  const polCount = (game.match(/P\('(pol|eco|cul|dip|base|mil)',/g) || []).length;
+  assert.equal(polCount, 100, `policy count ${polCount}`);
+  // 36 计 + 偷袭
+  assert.match(game, /const STRATAGEM_RAW = \[/);
+  assert.equal((game.match(/^    \['[\u4e00-\u9fa5]{2,6}', [0-5], 1\.\d+, '/gm) || []).length, 36);
+  assert.match(game, /const SURPRISE = \{ id: 'surprise', name: '偷袭'/);
+  // 17 剧本
+  assert.match(game, /id: 'xia', dyn: '夏'/);
+  assert.match(game, /id: 'shang', dyn: '商'/);
+  assert.match(game, /id: 'qing', dyn: '清'/);
+  assert.match(game, /SCENARIOS\.length/);
+  // 新系统关键词
+  for (const k of ['黄金', '白银', '民心', '征兵', '税收', '吸引力', '影响力', '综合实力', '科技', '结盟', '民变', '造反', '修桥', '修兵营', '修补给', '招安', '离间', '宣战', '中立诸侯', '三十六计', '暗渡陈仓', 'openStrat', 'judgeBattleStrat', 'fmtArea']) assert.match(game, new RegExp(k));
+  assert.match(game, /function scDiploAction/);
+  assert.match(game, /function scApplyEff/);
+  assert.match(game, /function fmtArea\(/);
+  assert.match(game, /union = |结盟/);
+  // 争雄偷袭与胜仗兵法
+  assert.match(game, /id: 'sneak', name: '偷袭'/);
+  assert.match(game, /sneakA = 0; this\.sneakB = 0/);
+  assert.match(game, /judgeBattleStrat/);
+});
+
+test('中国古代模拟器 2.3：顶部数据面板、全国 984 城、加强 AI、争雄全城争夺', () => {
+  assert.match(game, /顶部数据面板 · 12 项国情数据/);
+  assert.match(game, /胜 利 目 标/);
+  // 争雄模式全中国城市与争夺
+  assert.match(game, /battleCityPoints/);
+  assert.match(game, /this\.cityOwner = new Uint8Array/);
+  assert.match(game, /部队驻城即易帜，据城每 5 秒犒赏军令/);
+  assert.match(game, /我军据城/);
+  assert.match(game, /co: this\.cityOwner \? this\.cityOwner\.join/);
+  assert.match(game, /this\.cityOwner\[order\[k\]\.i\] = k < half \? 1 : 2/);
+  // AI 强化：协同多路进攻、修城、合纵
+  assert.match(game, /协同进攻：按派系实力发动/);
+  assert.match(game, /忌惮我方坐大/);
+  assert.match(game, /合纵抗强/);
+  assert.match(game, /growAI = 0\.065/);
+});
+
+
+test('1.6.2 / 游戏 2.4：全屏可拖拽缩放地图、城市可实际占领', () => {
+  assert.match(game, /function drawScenario3DOverlay\(t, S, anchors\)/);
+  assert.match(game, /cam\.tx = clamp\(cam\.tx - \(Math\.cos\(cam\.yaw\) \* dx/);
+  assert.match(game, /cam\.dist = clamp\(cam\.dist \* \(inDir \? 0\.82 : 1\.20\), 0\.18, 3\.9\)/);
+  assert.match(game, /anchors\.cities = cityA/);
+  assert.match(game, /function clickCity\(i\)/);
+  assert.match(game, /function scCityAttack\(G, from, to, stratId\)/);
+  assert.match(game, /cOwn\[to\] = 'p'; S\.cGar\[to\] = Math\.max\(6, att - loss\)/);
+  assert.match(game, /function scCityFlipCheck\(S, ri\)/);
+  assert.match(game, /AI 袭城/);
+  assert.match(game, /S\.cOwn\[toC\] = fid/);
+  // 城市状态随剧本初始化
+  const m = game.match(/const cOwn = new Array\(CITIES\.length\);/);
+  assert.ok(m);
+  // 选中城 + 相邻敌城 → 攻取弹窗
+  assert.match(game, /G\.modal = \{ t: 'cityAttack', from: S\.selCity, to: i, strat: null, page: 0 \}/);
+  assert.match(game, /点地图上我方城池选兵，再点相邻敌城占领/);
+});
+
+
+test('1.6.3 / 游戏 2.4.1：全城统一古城贴图同尺寸、大地图铺满', () => {
+  assert.match(game, /const CITY_SPRITE_B64 = '/);
+  assert.match(game, /function citySpriteFor\(color\)/);
+  assert.match(game, /function scCityIconSize\(cam\)/);
+  // 所有城池同一尺寸同一贴图：不再按地级/县级区分大小
+  assert.match(game, /const sp = citySpriteFor\(col\)/);
+  assert.match(game, /cityDetailSpriteFor\(col\)/);
+  assert.doesNotMatch(game, /const rad = c\[7\] \? 3\.4 : 2\.0/);
+  assert.doesNotMatch(game, /全中国城市星点/);
+  // 地图底座铺满、默认拉近
+  assert.match(game, /gb\.box\(0, -0\.120, 0, 7\.4, 0\.11, 5\.2/);
+  assert.match(game, /dist: 1\.92, tx: 0\.16/);
+  // 内容包门槛仍 ≥1GB
+  assert.match(fs.readFileSync(path.join(root, 'src/renderer/bridge.js'), 'utf8'), /minBytes: 1073741824/);
+});
+
+
+test('1.8.0 曦月殿：地图深度缩放后每城显示城景详图（长安俯瞰）', () => {
+  assert.match(game, /const SC_CAM_MIN = 0\.18; const SC_CAM_MAX = 3\.9;/);
+  assert.match(game, /const SC_DETAIL_NEAR = 0\.40; const SC_DETAIL_FULL = 0\.24;/);
+  assert.match(game, /function scDetailK\(cam\)/);
+  assert.match(game, /function scFollowTerrain\(cam\)/);
+  assert.match(game, /function cityDetailSpriteFor\(color\)/);
+  assert.match(game, /CITY_DETAIL\.src = 'assets\/xiyue\/city-detail\.jpg'/);
+  assert.match(game, /CITY_VIEW\.src = 'assets\/xiyue\/changan\.jpg'/);
+  assert.match(game, /G\.modal = \{ t: 'cityview', id: S\.selCity \}/);
+  assert.match(game, /m\.t === 'cityview'/);
+  assert.match(game, /addeventlistener\('touchstart'/i);
+  const detail = path.join(root, 'src/renderer/assets/xiyue/city-detail.jpg');
+  const view = path.join(root, 'src/renderer/assets/xiyue/changan.jpg');
+  assert.ok(fs.existsSync(detail) && fs.statSync(detail).size > 100000);
+  assert.ok(fs.existsSync(view) && fs.statSync(view).size > 100000);
+});
+
+test('1.8.0 曦月殿：各朝代专属历史舆图与城市标注', () => {
+  assert.match(game, /const DYN_MAP_FILES = \{/);
+  assert.match(game, /qin: 'qin', han: 'han', tang: 'suitang', song: 'song', ming: 'yuanmingqing', sanguo: 'sanguo'/);
+  assert.match(game, /xia: 'chunqiu', shang: 'chunqiu', zhou: 'chunqiu', chunqiu: 'chunqiu', zhanguo: 'zhanguo'/);
+  assert.match(game, /jin: 'jin', nanbei: 'nanbei', sui: 'suitang', wudai: 'song', yuan: 'yuanmingqing', qing: 'yuanmingqing'/);
+  assert.match(game, /function ensureDynMap\(key\)/);
+  assert.match(game, /assets\/xiyue\/maps\/\$\{key\}\.jpg/);
+  assert.match(game, /function drawDynastyMapBase\(t, S\)/);
+  assert.match(game, /G\.mapView = 'image'/);
+  assert.match(game, /const nearDetail = G\.scenCam\.dist <= 0\.60;/);
+  assert.match(game, /drawDynastyMapBase\(t, S\)/);
+  assert.match(game, /scMapProjectUV\(c\[3\], c\[4\]\)/);
+  assert.match(game, /切换 3D 沙盘 \/ 朝代舆图/);
+  for (const k of ['qin','han','sanguo','jin','nanbei','suitang','song','yuanmingqing','chunqiu','zhanguo']) {
+    const p = path.join(root, 'src/renderer/assets/xiyue/maps', k + '.jpg');
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 200000, '缺少朝代地图：' + k);
+  }
+});
+
+test('高山流水：在线音乐下载（当前曲目 + 列表按钮，桌面/安卓原生保存）', () => {
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  assert.match(gs, /downloadSong\(song\)/);
+  assert.match(gs, /fallbackDownloadSong\(song\)/);
+  assert.match(gs, /id="gs-dl-current" data-gs="dl-current"/);
+  assert.match(gs, /data-gs="dl-song"/);
+  assert.match(gs, /api\.music\.download\(\{ id: song\.id, name: song\.name \|\| '', artist: song\.artist \|\| '' \}\)/);
+  assert.match(gs, /moyun\.gs\.downloads/);
+  const main = fs.readFileSync(path.join(root, 'src/main/main.js'), 'utf8');
+  assert.match(main, /handle\('music:download'/);
+  assert.match(main, /云昭·曦月音乐/);
+  assert.match(main, /resolveMusicTrack\(sid\)/);
+  const preload = fs.readFileSync(path.join(root, 'src/main/preload.js'), 'utf8');
+  assert.match(preload, /'music:download'/);
+  const bridge = fs.readFileSync(path.join(root, 'src/renderer/bridge.js'), 'utf8');
+  assert.match(bridge, /download: \(payload\) => invoke\('music:download'/);
+  assert.match(bridge, /androidNative\.musicDownload/);
+  const activity = fs.readFileSync(path.join(root, 'platforms/android/src/com/inkverse/moyun/MainActivity.java'), 'utf8');
+  assert.match(activity, /public String musicDownload\(String id, String name, String artist\)/);
+  assert.match(activity, /musicDownloadFile\(MainActivity\.this, id, name, artist\)/);
+  assert.match(activity, /云昭曦月音乐/);
+});
+
+test('争雄改版：与剧本同图同法、默认唐朝舆图、无将领类型、可联机；新增国风音频', () => {
+  assert.match(game, /function newDuelScenarioState\(hostName, guestName\)/);
+  assert.match(game, /findTangScenarioIdx/);
+  assert.match(game, /title: '争雄'/);
+  assert.match(game, /与剧本同图同法：唐朝历史舆图/);
+  assert.match(game, /仅改为可联机，无统帅\/将领类型/);
+  assert.match(game, /G\.startDuelGame = function \(cfg\)/);
+  assert.match(game, /G\.leaveDuel = function \(\)/);
+  assert.match(game, /function duelPackSnapshot\(S\)/);
+  assert.match(game, /function duelFlipSnapshot\(st\)/);
+  assert.match(game, /function duelApplyRemote\(G, st\)/);
+  assert.match(game, /duelActive = S\.duelActive === 'p' \? 'q' : 'p'/);
+  assert.match(game, /k: 'duelState'/);
+  assert.match(game, /正在寻找在线对手/);
+  // 音频：国风背景乐与音效
+  assert.match(game, /WebAudio 合成背景乐/);
+  assert.match(game, /function audioBgmTick\(\)/);
+  assert.match(game, /function audioSfx\(kind\)/);
+  assert.match(game, /G\.playSfx = audioSfx/);
+  assert.match(game, /国风音乐/);
+});
+
+test('独立 GitHub 项目：云昭·曦月热更与发布地址指向 shengtsxk/yunzhao-xiyue', () => {
+  const updater = fs.readFileSync(path.join(root, 'src/main/core/updater.js'), 'utf8');
+  assert.match(updater, /raw\.githubusercontent\.com\/shengtsxk\/yunzhao-xiyue\/main\/launcher\/hotfix\/latest\.json/);
+  const bridge = fs.readFileSync(path.join(root, 'src/renderer/bridge.js'), 'utf8');
+  assert.match(bridge, /raw\.githubusercontent\.com\/shengtsxk\/yunzhao-xiyue\/main\/launcher\/hotfix\/latest\.json/);
+  const sh = fs.readFileSync(path.join(root, 'scripts/deploy-hotfix-github.sh'), 'utf8');
+  assert.match(sh, /REPO="shengtsxk\/yunzhao-xiyue"/);
+});
+
+test('1.6.4 / 游戏 2.4.2：政策分类折叠、加载界面与水墨过场动画', () => {
+  // 政策收起：默认不展开任何类别，点类展开/收起
+  assert.match(game, /const openCat = m\.cat \|\| null;/);
+  assert.match(game, /百策已按「政治 · 经济 · 文化 · 外交 · 基本国策 · 军事 · 本朝新政」收起/);
+  assert.match(game, /if \(act\) \{ m\.cat = null; \} else \{ m\.cat = ct\.id; m\.page = 0; \}/);
+  assert.match(game, /btn\(ctx, \{ x: 520, y: 544, w: 96, h: 30 \}, '收起'/);
+  // 加载界面 + 过场动画
+  assert.match(game, /function drawLoading\(t\)/);
+  assert.match(game, /function drawTransition\(t\)/);
+  assert.match(game, /function startLoading\(o\)/);
+  assert.match(game, /function startTransition\(o\)/);
+  assert.match(game, /载入中  \$\{Math\.round\(p \* 100\)\}%/);
+  assert.match(game, /正在铺开华夏舆图，检阅九百八十四城/);
+  assert.match(game, /正在穿越时空…/);
+  assert.match(game, /争雄 · 天下大势/);
+  assert.match(game, /if \(G\.loading \|\| G\.trans\) return;/);
+});
+
+test('更新推送图标 1.6.6：标题栏提示胶囊、案头红点与已更新提示', () => {
+  const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  assert.match(html, /id="titlebar-update"/);
+  assert.match(html, /id="mh-update"/);
+  assert.match(html, /class="nav-dot" data-udot/);
+  assert.match(html, /class="mnav-dot" data-udot/);
+  assert.match(js, /function updatePushState\(\)/);
+  assert.match(js, /moyun\.updatePush/);
+  assert.match(js, /function renderUpdateBadge\(\)/);
+  assert.match(js, /已更新至 v\$\{push\.version\}/);
+  assert.match(js, /发现新版本 v\$\{up\.result\.latestVersion\}/);
+  assert.match(js, /function openUpdateFromBadge\(\)/);
+  assert.match(css, /\.titlebar-update\.applying svg/);
+  assert.match(css, /\.mh-update-dot/);
+});
+
+test('高山流水 1.7.0：搜索历史/收藏/最近听过、歌词折叠、独立钢琴页、乐谱导入与跟谱、全局播放条与常驻小音碟', () => {
+  const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  // 搜索历史 / 收藏 / 最近听过
+  assert.match(gs, /moyun\.gs\.favs/);
+  assert.match(gs, /moyun\.gs\.history/);
+  assert.match(gs, /moyun\.gs\.searches/);
+  assert.match(gs, /function toggleFav/);
+  assert.match(gs, /function pushHistory/);
+  assert.match(gs, /function rememberSearch/);
+  assert.match(gs, /id="gs-search-hist"/);
+  assert.match(gs, /data-tab="favs"/);
+  assert.match(gs, /data-tab="history"/);
+  assert.match(gs, /data-tab="searches"/);
+  assert.match(gs, /gs-fav-btn/);
+  // 小音碟全页面常驻 + 可点击
+  assert.match(html, /id="gs-float-disc"/);
+  assert.doesNotMatch(gs, /GS\.floatDisc\.hidden = true/);
+  assert.match(gs, /if \(fd\) fd\.hidden = false/);
+  assert.match(js, /window\.InkNavigate = navigate/);
+  // 全局底部正在播放条
+  assert.match(html, /id="gs-nowbar"/);
+  assert.match(html, /id="gs-nowbar-lyric"/);
+  assert.match(gs, /function updateNowBar/);
+  assert.match(gs, /MP\.nowLyric/);
+  assert.match(css, /\.gs-nowbar\b/);
+  assert.match(gs, /gs-nowbar-on/);
+  // 独立钢琴子页 + 新增音色/节拍器/和弦
+  assert.match(gs, /data-subpage="hall"/);
+  assert.match(gs, /data-subpage="piano"/);
+  assert.match(gs, /data-subpage="score"/);
+  assert.match(gs, /data-gs="subpage"/);
+  assert.match(gs, /flute:/);
+  assert.match(gs, /erhu:/);
+  assert.match(gs, /function toggleMetronome/);
+  assert.match(gs, /function playChord/);
+  assert.match(gs, /keyWidth: 42/);
+  // 歌词折叠 / 自动滚动
+  assert.match(gs, /id="gs-lyrics-fold"/);
+  assert.match(gs, /function toggleLyricsFold/);
+  assert.match(gs, /moyun\.gs\.lyricsCollapsed/);
+  assert.match(css, /\.gs-lyrics-card\.collapsed \.gs-lyrics/);
+  // 乐谱导入 + 按乐谱演奏（跟谱）
+  assert.match(gs, /function parseJianpu/);
+  assert.match(gs, /id="gs-import-panel"/);
+  assert.match(gs, /id="gs-score-file"/);
+  assert.match(gs, /function importScoreText/);
+  assert.match(gs, /function startFollow/);
+  assert.match(gs, /function followOnNote/);
+  assert.match(gs, /按乐谱演奏/);
+  assert.match(css, /\.gs-follow-bar/);
+  assert.match(css, /\.gs-key\.next-key/);
+});
+
+test('1.7.2：首页提供关闭游戏按钮，支持跨重启恢复运行中进程并结束进程树', () => {
+  const app = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.js'), 'utf8');
+  assert.match(app, /id="btn-stop-game"[^>]*data-action="stop-launch"/);
+  assert.match(app, /stopBtn\.disabled = !running/);
+  assert.match(css, /\.btn-stop-game\s*\{/);
+  assert.match(main, /active-game\.json/);
+  assert.match(main, /taskkill/);
+  assert.match(main, /recoverActiveLaunch\(\)/);
+  assert.match(main, /resolveWindowIcon\(\)/);
+});
+
+test('1.7.3：安卓后台听歌前台服务、通知栏控制与网页端桥接', () => {
+  const svc = fs.readFileSync(path.join(root, 'platforms/android/src/com/inkverse/moyun/MusicService.java'), 'utf8');
+  const act = fs.readFileSync(path.join(root, 'platforms/android/src/com/inkverse/moyun/MainActivity.java'), 'utf8');
+  const manifest = fs.readFileSync(path.join(root, 'platforms/android/AndroidManifest.xml'), 'utf8');
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  assert.match(svc, /startForeground\(NOTIF_ID, n, ServiceInfo\.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK\)/);
+  assert.match(svc, /setShowActionsInCompactView/);
+  assert.match(svc, /setWakeMode/);
+  assert.match(manifest, /\.MusicService/);
+  assert.match(manifest, /FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
+  assert.match(manifest, /POST_NOTIFICATIONS/);
+  assert.match(act, /public String bgPlay\(String url, String title, String artist\)/);
+  assert.match(act, /public String bgStatus\(\)/);
+  assert.match(gs, /window\.__moyunBgEvent = handleBgEvent/);
+  assert.match(gs, /bgPlay\(url, song\.name \|\| '', song\.artist \|\| ''\)/);
+});
+
+test('1.8.0 体验服：不推送更新、忽略热更目录，曦月殿开放可玩', () => {
+  const ch = fs.readFileSync(path.join(root, 'src/renderer/channel.js'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+  const boot = fs.readFileSync(path.join(root, 'bootstrap.js'), 'utf8');
+  const act = fs.readFileSync(path.join(root, 'platforms/android/src/com/inkverse/moyun/MainActivity.java'), 'utf8');
+  const bs = fs.readFileSync(path.join(root, 'scripts/build-desktop.js'), 'utf8');
+  const bas = fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8');
+  assert.match(ch, /trial:\s*true/);
+  assert.match(ch, /updatesEnabled:\s*false/);
+  assert.match(html, /<script src="channel\.js"><\/script>/);
+  assert.doesNotMatch(html, /<b>敬请期待<\/b>|<span>敬请期待<\/span>/);
+  assert.match(html, /<b>曦月殿<\/b>/);
+  assert.match(app, /const IS_TRIAL = Boolean\(CHANNEL\.trial\)/);
+  assert.match(app, /if \(IS_TRIAL\) return null;/);
+  assert.match(app, /if \(!IS_TRIAL\) setTimeout\(\(\) => \{ autoCheckUpdates\(\); \}, 1800\);/);
+  assert.match(app, /if \(IS_TRIAL\) \{ toast\(`\$\{CHANNEL_LABEL\}不检查、不推送更新`\); return; \}/);
+  assert.match(app, /data-action="xiyue-play">\$\{icon\('play'\)\}进入曦月殿 · 开始游玩/);
+  assert.match(app, /case 'xiyue-close-game'/);
+  assert.match(boot, /if \(isTrialBuild\(appRoot\)\) return \{ \.\.\.result, reason: 'trial' \};/);
+  assert.match(act, /private boolean isTrialBuild\(\)/);
+  assert.match(act, /if \(isTrialBuild\(\)\) return null;/);
+  assert.match(bs, /if \(TRIAL\) await fsp\.writeFile\(path\.join\(appDir, 'trial\.flag'\)/);
+  assert.match(bas, /assets\/trial\.flag/);
+});
