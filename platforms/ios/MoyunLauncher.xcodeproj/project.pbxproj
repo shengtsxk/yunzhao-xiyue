@@ -7,91 +7,91 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		1599A202763F39A8832BBD21 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B1A490BD4E2B5FE6E4557869 /* Foundation.framework */; };
-		552D9CB75267BF9CFE53178F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E59920A8FB4B46CAEACC7E /* AppDelegate.swift */; };
-		76F06589D308B8726E2B3C38 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 78C0065A1B78CF03CCB634D5 /* Assets.xcassets */; };
-		ACF41B4648561D4E93DA6815 /* WebAssets in Resources */ = {isa = PBXBuildFile; fileRef = B3A72F4884FD43DC412F3792 /* WebAssets */; };
-		C0C81E8DCF023A120D948662 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10AE831E823759A294E5C36E /* ViewController.swift */; };
+		4B6D4A9932339A514C718FC2 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D62B4051827E08C457A2C7D6 /* Foundation.framework */; };
+		C3D4E0C38BCAD0761F38A85D /* WebAssets in Resources */ = {isa = PBXBuildFile; fileRef = CCEDF4974B2E4C885CDEF3A0 /* WebAssets */; };
+		CDA1FF6A906687DE54F2C218 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB47868F26926FA314A242F2 /* ViewController.swift */; };
+		FD71794E6ABFECCC3EAB49DF /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFEDF148B8104E5E976C6A32 /* AppDelegate.swift */; };
+		FDB8F76944967FC947EED690 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9333008503509F2F41C42F78 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		10AE831E823759A294E5C36E /* ViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
-		12E59920A8FB4B46CAEACC7E /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		132A56B29B12ED79917E4232 /* MoyunLauncher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MoyunLauncher.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		4790C556DB73F47D14F91402 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		78C0065A1B78CF03CCB634D5 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		B1A490BD4E2B5FE6E4557869 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		B3A72F4884FD43DC412F3792 /* WebAssets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = WebAssets; sourceTree = "<group>"; };
+		9333008503509F2F41C42F78 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AB47868F26926FA314A242F2 /* ViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		CCEDF4974B2E4C885CDEF3A0 /* WebAssets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = WebAssets; sourceTree = "<group>"; };
+		CFEDF148B8104E5E976C6A32 /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		D62B4051827E08C457A2C7D6 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		E39FE2933507A4E391952ABE /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		EDE07B05A1C7092C6E4D108A /* MoyunLauncher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MoyunLauncher.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		909E9D78488C4D02E3DA50BC /* Frameworks */ = {
+		3E8A98FFCB9BFA18090098D3 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				1599A202763F39A8832BBD21 /* Foundation.framework in Frameworks */,
+				4B6D4A9932339A514C718FC2 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		36BF233FBCB3F9A55B0B9D44 /* iOS */ = {
+		22B9E80D70850589FBBAB692 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B1A490BD4E2B5FE6E4557869 /* Foundation.framework */,
+				EDE07B05A1C7092C6E4D108A /* MoyunLauncher.app */,
 			);
-			name = iOS;
+			name = Products;
 			sourceTree = "<group>";
 		};
-		606661DEFAA33D91479757CA = {
+		3509C7A847164487E76F38E4 = {
 			isa = PBXGroup;
 			children = (
-				DF92B04976DA6C568E6491A4 /* Products */,
-				ECBCD8359A8072A393FD5A19 /* Frameworks */,
-				84A56898BF7599712E010504 /* MoyunLauncher */,
+				22B9E80D70850589FBBAB692 /* Products */,
+				3567471AFE6E5E29F769C3F1 /* Frameworks */,
+				39F224760BB7E21202871E4C /* MoyunLauncher */,
 			);
 			sourceTree = "<group>";
 		};
-		84A56898BF7599712E010504 /* MoyunLauncher */ = {
+		3567471AFE6E5E29F769C3F1 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				12E59920A8FB4B46CAEACC7E /* AppDelegate.swift */,
-				10AE831E823759A294E5C36E /* ViewController.swift */,
-				4790C556DB73F47D14F91402 /* Info.plist */,
-				78C0065A1B78CF03CCB634D5 /* Assets.xcassets */,
-				B3A72F4884FD43DC412F3792 /* WebAssets */,
+				F75000C3BC2E8B458DC0C03B /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		39F224760BB7E21202871E4C /* MoyunLauncher */ = {
+			isa = PBXGroup;
+			children = (
+				CFEDF148B8104E5E976C6A32 /* AppDelegate.swift */,
+				AB47868F26926FA314A242F2 /* ViewController.swift */,
+				E39FE2933507A4E391952ABE /* Info.plist */,
+				9333008503509F2F41C42F78 /* Assets.xcassets */,
+				CCEDF4974B2E4C885CDEF3A0 /* WebAssets */,
 			);
 			name = MoyunLauncher;
 			path = MoyunLauncher;
 			sourceTree = "<group>";
 		};
-		DF92B04976DA6C568E6491A4 /* Products */ = {
+		F75000C3BC2E8B458DC0C03B /* iOS */ = {
 			isa = PBXGroup;
 			children = (
-				132A56B29B12ED79917E4232 /* MoyunLauncher.app */,
+				D62B4051827E08C457A2C7D6 /* Foundation.framework */,
 			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		ECBCD8359A8072A393FD5A19 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				36BF233FBCB3F9A55B0B9D44 /* iOS */,
-			);
-			name = Frameworks;
+			name = iOS;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		3115F24F9127601CF2E4F841 /* MoyunLauncher */ = {
+		2E97BCFEABC69E40EE641F05 /* MoyunLauncher */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 00B1D6179C3691F37D03B727 /* Build configuration list for PBXNativeTarget "MoyunLauncher" */;
+			buildConfigurationList = 86514E6AEEAD7EAF61CCEBA2 /* Build configuration list for PBXNativeTarget "MoyunLauncher" */;
 			buildPhases = (
-				D1E05864985614A0833E76F3 /* Sources */,
-				909E9D78488C4D02E3DA50BC /* Frameworks */,
-				0F80DC0D8E2A7AC6D837B1D4 /* Resources */,
+				1FDC4F52A87D1E2692B2416E /* Sources */,
+				3E8A98FFCB9BFA18090098D3 /* Frameworks */,
+				AA52425A52FED91B8C7BD470 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -99,24 +99,24 @@
 			);
 			name = MoyunLauncher;
 			productName = MoyunLauncher;
-			productReference = 132A56B29B12ED79917E4232 /* MoyunLauncher.app */;
+			productReference = EDE07B05A1C7092C6E4D108A /* MoyunLauncher.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		72009674404CE68DD8C0D59E /* Project object */ = {
+		194C82A659736D3214304A1F /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 1500;
 				LastUpgradeCheck = 1500;
 				TargetAttributes = {
-					3115F24F9127601CF2E4F841 = {
+					2E97BCFEABC69E40EE641F05 = {
 						CreatedOnToolsVersion = 15.0;
 					};
 				};
 			};
-			buildConfigurationList = 3F47E5A4E4A06B0C6757DDE9 /* Build configuration list for PBXProject "MoyunLauncher" */;
+			buildConfigurationList = 209B398C1DFD02530F3053BF /* Build configuration list for PBXProject "MoyunLauncher" */;
 			compatibilityVersion = "Xcode 3.2";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -124,44 +124,44 @@
 				en,
 				Base,
 			);
-			mainGroup = 606661DEFAA33D91479757CA;
+			mainGroup = 3509C7A847164487E76F38E4;
 			minimizedProjectReferenceProxies = 0;
 			preferredProjectObjectVersion = 100;
-			productRefGroup = DF92B04976DA6C568E6491A4 /* Products */;
+			productRefGroup = 22B9E80D70850589FBBAB692 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				3115F24F9127601CF2E4F841 /* MoyunLauncher */,
+				2E97BCFEABC69E40EE641F05 /* MoyunLauncher */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		0F80DC0D8E2A7AC6D837B1D4 /* Resources */ = {
+		AA52425A52FED91B8C7BD470 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				76F06589D308B8726E2B3C38 /* Assets.xcassets in Resources */,
-				ACF41B4648561D4E93DA6815 /* WebAssets in Resources */,
+				FDB8F76944967FC947EED690 /* Assets.xcassets in Resources */,
+				C3D4E0C38BCAD0761F38A85D /* WebAssets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		D1E05864985614A0833E76F3 /* Sources */ = {
+		1FDC4F52A87D1E2692B2416E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				552D9CB75267BF9CFE53178F /* AppDelegate.swift in Sources */,
-				C0C81E8DCF023A120D948662 /* ViewController.swift in Sources */,
+				FD71794E6ABFECCC3EAB49DF /* AppDelegate.swift in Sources */,
+				CDA1FF6A906687DE54F2C218 /* ViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		B533BFD558031172B1DA7755 /* Debug */ = {
+		03B4FB7345C4B9CAB40F6F8C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -225,38 +225,7 @@
 			};
 			name = Debug;
 		};
-		D2A128F44B68835FE65A7534 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
-				DEVELOPMENT_TEAM = "";
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = MoyunLauncher/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.8.0;
-				ONLY_ACTIVE_ARCH = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = com.inkverse.moyun;
-				PRODUCT_NAME = MoyunLauncher;
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
-				VERSIONING_SYSTEM = "apple-generic";
-			};
-			name = Release;
-		};
-		E3A859477F901CE4E9DEE776 /* Debug */ = {
+		403470BD60B013F8AB97834A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -286,7 +255,7 @@
 			};
 			name = Debug;
 		};
-		EBD35529BD520A282322F10F /* Release */ = {
+		5524A171413B6542ACEF720B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -343,28 +312,59 @@
 			};
 			name = Release;
 		};
+		7EAC69C0B6C5751907296FC5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 26;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MoyunLauncher/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.8.0;
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.inkverse.moyun;
+				PRODUCT_NAME = MoyunLauncher;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		00B1D6179C3691F37D03B727 /* Build configuration list for PBXNativeTarget "MoyunLauncher" */ = {
+		209B398C1DFD02530F3053BF /* Build configuration list for PBXProject "MoyunLauncher" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				D2A128F44B68835FE65A7534 /* Release */,
-				E3A859477F901CE4E9DEE776 /* Debug */,
+				03B4FB7345C4B9CAB40F6F8C /* Debug */,
+				5524A171413B6542ACEF720B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		3F47E5A4E4A06B0C6757DDE9 /* Build configuration list for PBXProject "MoyunLauncher" */ = {
+		86514E6AEEAD7EAF61CCEBA2 /* Build configuration list for PBXNativeTarget "MoyunLauncher" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				B533BFD558031172B1DA7755 /* Debug */,
-				EBD35529BD520A282322F10F /* Release */,
+				7EAC69C0B6C5751907296FC5 /* Release */,
+				403470BD60B013F8AB97834A /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};
-	rootObject = 72009674404CE68DD8C0D59E /* Project object */;
+	rootObject = 194C82A659736D3214304A1F /* Project object */;
 }

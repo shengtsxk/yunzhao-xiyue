@@ -334,6 +334,24 @@ test('争雄改版：与剧本同图同法、默认唐朝舆图、实时自由�
   assert.match(game, /国风音乐/);
 });
 
+test('百策合一：全部政策合并为一册清单，类别色签区分、不再折叠分栏', () => {
+  assert.match(game, /百策全部合为一册：不再按类别折叠分栏/);
+  assert.match(game, /施 政 · 百策合一/);
+  assert.match(game, /const per = 15;/);
+  assert.match(game, /all\.sort\(\(a, b\) => \(a\.p\.cost - b\.p\.cost\)/);
+  assert.match(game, /第 \$\{page \+ 1\} \/ \$\{pages\} 页/);
+  assert.doesNotMatch(game, /百策已按「政治 · 经济 · 文化/);
+});
+
+test('大征兵：每次征兵按兵源与国库一次征召大量兵员', () => {
+  assert.match(game, /function scRecruitPlan\(S\)/);
+  assert.match(game, /const afford = Math\.max\(0, Math\.floor\(Math\.min\(S\.gold \/ 3\.2, S\.food \/ 2\.2\)\)\)/);
+  assert.match(game, /const want = Math\.round\(\(avail \* 0\.15 \+ 80\) \* \(1 \+ \(S\.mod && S\.mod\.recruit/);
+  assert.match(game, /const add = Math\.max\(0, Math\.min\(avail, afford, want\)\)/);
+  assert.match(game, /大征兵：\$\{rid/);
+  assert.match(game, /本次 \+\$\{rPlan\.add\}/);
+});
+
 test('独立 GitHub 项目：云昭·曦月热更与发布地址指向 shengtsxk/yunzhao-xiyue', () => {
   const updater = fs.readFileSync(path.join(root, 'src/main/core/updater.js'), 'utf8');
   assert.match(updater, /raw\.githubusercontent\.com\/shengtsxk\/yunzhao-xiyue\/main\/launcher\/hotfix\/latest\.json/);
@@ -343,12 +361,7 @@ test('独立 GitHub 项目：云昭·曦月热更与发布地址指向 shengtsxk
   assert.match(sh, /REPO="shengtsxk\/yunzhao-xiyue"/);
 });
 
-test('1.6.4 / 游戏 2.4.2：政策分类折叠、加载界面与水墨过场动画', () => {
-  // 政策收起：默认不展开任何类别，点类展开/收起
-  assert.match(game, /const openCat = m\.cat \|\| null;/);
-  assert.match(game, /百策已按「政治 · 经济 · 文化 · 外交 · 基本国策 · 军事 · 本朝新政」收起/);
-  assert.match(game, /if \(act\) \{ m\.cat = null; \} else \{ m\.cat = ct\.id; m\.page = 0; \}/);
-  assert.match(game, /btn\(ctx, \{ x: 520, y: 544, w: 96, h: 30 \}, '收起'/);
+test('1.6.4 / 游戏 2.4.2：加载界面与水墨过场动画', () => {
   // 加载界面 + 过场动画
   assert.match(game, /function drawLoading\(t\)/);
   assert.match(game, /function drawTransition\(t\)/);

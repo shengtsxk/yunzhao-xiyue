@@ -2152,8 +2152,22 @@
     return Math.round(c.pop * 1e-7 * S.taxRate * 1.5 * (1 + S.mod.trade) * (1 + S.tech / 200) * (0.55 + S.morale / 150));
   }
   function scRecruitAvail(S) {
+    if (S.duel) {
+      // 争雄实时对局：按所辖城池人口与守军计算可征兵源
+      let pop = 0; let gar = 0;
+      for (let i = 0; i < CITIES.length; i += 1) { if (scCityOwner(S, i) === 'p') { pop += CITIES[i][5]; gar += scCityGar(S, i); } }
+      return Math.max(0, Math.round(pop * 0.00002 * (0.5 + (S.attraction || 0) / 140) - gar * 0.55));
+    }
     const c = scCities(S);
     return Math.max(0, Math.round(c.pop * 0.00002 * (0.5 + S.attraction / 140) - scTotalTroops(S) * 0.55));
+  }
+  // 大征兵：每次按可征兵源的一成半起征（至少 80 人，受征兵政策加成），并以国库现存银粮为上限，一次可征数百至数千人
+  function scRecruitPlan(S) {
+    const avail = scRecruitAvail(S);
+    const afford = Math.max(0, Math.floor(Math.min(S.gold / 3.2, S.food / 2.2)));
+    const want = Math.round((avail * 0.15 + 80) * (1 + (S.mod && S.mod.recruit ? S.mod.recruit : 0)));
+    const add = Math.max(0, Math.min(avail, afford, want));
+    return { avail, afford, want, add, costG: Math.round(add * 3.2), costF: Math.round(add * 2.2) };
   }
   function scPower(S) {
     const c = scCities(S);
@@ -2186,6 +2200,10 @@
     if (!own.length) return;
     const id = own.includes(S.selected) ? S.selected : own[0];
     S.regions[id].troops += n;
+  }
+  function scOwnCountCities(S) {
+    if (S.duel) { let n = 0; for (let i = 0; i < CITIES.length; i += 1) if (scCityOwner(S, i) === 'p') n += 1; return n; }
+    return scCities(S).count;
   }
   function scPolicyOwned(S, pid) { return S.owned.includes(pid); }
   function scAllPolicies(S) {
@@ -2243,18 +2261,20 @@
       G.toast(`兴商：白银 +${gain} 两`);
       scFxBurst(G, C.gold);
     } else if (type === 'recruit') {
-      const avail = scRecruitAvail(S);
-      const add = Math.min(avail, Math.round(20 * (1 + S.mod.recruit)));
-      if (add <= 0) { G.toast('可征兵源不足，安抚百姓或休养生息以增人口'); return; }
-      const costG = Math.round(add * 3.2); const costF = Math.round(add * 2.2);
-      if (S.gold < costG || S.food < costF) { G.toast(`征兵需白银 ${costG} 两、粮草 ${costF}`); return; }
+      const plan = scRecruitPlan(S);
+      if (plan.avail <= 0) { G.toast('可征兵源不足，安抚百姓或休养生息以增人口'); return; }
+      if (plan.add <= 0) { G.toast(`国库银粮不足（本次需白银 ${Math.round(80 * 3.2)} 两、粮草 ${Math.round(80 * 2.2)}），先兴商劝农`); return; }
       if (!scSpendAP(G, 1)) return;
+      const add = plan.add; const costG = plan.costG; const costF = plan.costF;
       S.gold -= costG; S.food -= costF;
       const rid = S.selected && S.regions[S.selected].owner === 'p' ? S.selected : null;
       scAddTroops(S, add); S.morale = clamp(S.morale - 2, 0, 100);
-      if (rid) scFeedCities(S, rid, add * 2);
-      scLog(S, `征兵${rid ? '于' + REGION_BY_ID[rid].name : ''}：兵力 +${add}，民心 -2`);
-      G.toast(`征兵：${rid ? REGION_BY_ID[rid].name + ' ' : ''}兵力 +${add}`);
+      if (S.duel) {
+        // 实时对局：把新兵补入己方所有城池，前线可直接受益
+        for (let i = 0; i < CITIES.length; i += 1) if (scCityOwner(S, i) === 'p') S.cGar[i] = (S.cGar[i] || 1) + Math.max(1, Math.round(add * 2 / Math.max(1, scOwnCountCities(S))));
+      } else if (rid) scFeedCities(S, rid, add * 2);
+      scLog(S, `大征兵${rid ? '于' + REGION_BY_ID[rid].name : ''}：兵力 +${add}（耗银 ${costG} 两、粮草 ${costF}），民心 -2`);
+      G.toast(`大征兵：${rid ? REGION_BY_ID[rid].name + ' ' : ''}兵力 +${add}（耗银 ${costG} 两 · 粮草 ${costF}）`);
     } else if (type === 'soothe') {
       if (!scSpendAP(G, 1)) return;
       S.morale = clamp(S.morale + 6, 0, 100); S.attraction = clamp(S.attraction + 2, 0, 100); S.influence = clamp(S.influence + 2, 0, 100);
@@ -2265,7 +2285,7 @@
       G.toast('安抚：民心 +6，民变大减');
     } else if (type === 'policy') {
       if (S.ap < 1) { G.toast('行动点不足，无法施政'); return; }
-      G.modal = { t: 'policy', cat: G.policyCat || 'pol', page: 0 };
+      G.modal = { t: 'policy', page: 0 };
     } else if (type === 'diplo') {
       G.modal = { t: 'diplo', page: 0 };
     } else if (type === 'bridge' || type === 'barracks' || type === 'supply') {
@@ -4528,7 +4548,7 @@
         { l: '粮草', v: String(st.food), c: S.food < 0 ? C.red : C.ink, tip: '粮草：由农田与商贸补给，征兵与出征行军都会消耗。' },
         { l: '税收', v: st.tax + (S.duel ? '/时' : '/回合'), c: C.jade, tip: S.duel ? '实时对局中按时间自动入账：约每 4 秒结算一小笔岁入。' : '每回合岁入：受税率、商贸、科技与民心共同影响。' },
         { l: '民心', v: String(st.morale), c: st.morale < 30 ? C.red : C.red2, tip: '民心影响税收、征兵与民变风险；低于 30 容易爆发民变与造反。' },
-        { l: '征兵', v: '可征' + st.recruit, c: C.ink, tip: '可征兵力池：受人口、民心与征兵政策影响，征兵会消耗白银与粮草。' },
+        { l: '征兵', v: '可征' + st.recruit, c: C.ink, tip: '可征兵力池：受人口、民心与征兵政策影响；每次大征兵按兵源与国库一次征召数百至数千人。' },
         { l: '吸引力', v: String(st.attraction), c: C.gold, tip: '吸引力：影响人才来投、诸侯归附与外交好感。' },
         { l: '影响力', v: String(st.influence), c: C.blue, tip: '影响力：影响结盟、号令诸侯与外交谈判的成功率。' },
         { l: '综合实力', v: String(st.power), c: C.red, tip: '综合实力：由兵力、经济、疆域、科技与民心综合评估，可作争霸参考。' },
@@ -4787,10 +4807,11 @@
       rr(ctx, MAP_FRAME.x + 14, MAP_FRAME.y + MAP_FRAME.h - 30, 404, 22, 11); ctx.fillStyle = 'rgba(30,23,16,.6)'; ctx.fill();
       txt(ctx, '起居注 · ' + (lastLog.length > 36 ? lastLog.slice(0, 36) + '…' : lastLog), MAP_FRAME.x + 26, MAP_FRAME.y + MAP_FRAME.h - 19, { size: 10.2, color: '#efe1c6', maxW: 380 });
       panel(ctx, 14, 638, 1252, 72, { fill: 'rgba(252,247,236,.95)', r: 14 });
+      const rPlan = scRecruitPlan(S);
       const acts = [
         { l: '劝农', s: '粮草·民心', k: 'farm' }, { l: '兴商', s: '白银', k: 'trade' },
-        { l: '征兵', s: '耗银粮', k: 'recruit' }, { l: '安抚', s: '民心·民变', k: 'soothe' },
-        { l: '施政', s: '100 政策', k: 'policy' }, { l: '修桥', s: '白银 180', k: 'bridge' },
+        { l: '征兵', s: rPlan.add > 0 ? `本次 +${rPlan.add}` : '银粮不足', k: 'recruit' }, { l: '安抚', s: '民心·民变', k: 'soothe' },
+        { l: '施政', s: '百策合一', k: 'policy' }, { l: '修桥', s: '白银 180', k: 'bridge' },
         { l: '修兵营', s: '白银 240', k: 'barracks' }, { l: '修补给', s: '白银 200', k: 'supply' },
         { l: '外交', s: '结盟·朝贡', k: 'diplo' },
       ];
@@ -5017,69 +5038,61 @@
         G.hot(690, 536, 160, 50, () => { G.modal = null; });
       } else if (m.t === 'policy') {
         const def = S.def;
-        const cats = POLICY_CATS.map((c) => ({ id: c.id, name: c.name, color: c.color, list: (POLICY_BY_CAT[c.id] || []) })).concat([{ id: 'local', name: '本朝新政', color: C.red, list: def.policies || [] }]);
-        const total = POLICY_LIBRARY.length + (def.policies || []).length;
+        const localCat = { id: 'local', name: '本朝新政', color: C.red };
+        const catOf = {}; POLICY_CATS.forEach((c) => { catOf[c.id] = c; }); catOf.local = localCat;
+        // 百策全部合为一册：不再按类别折叠分栏，所有政策同列一清单，卡面以类别色签区分
+        const all = [];
+        POLICY_LIBRARY.forEach((p) => all.push({ p, cat: catOf[p.cat] || catOf.pol }));
+        (def.policies || []).forEach((p) => all.push({ p, cat: localCat }));
+        all.sort((a, b) => (a.p.cost - b.p.cost) || a.cat.id.localeCompare(b.cat.id) || a.p.name.localeCompare(b.p.name));
+        const total = all.length;
+        const ownedTotal = all.filter((it) => S.owned.includes(it.p.id)).length;
         panel(ctx, 130, 40, 1020, 640, { fill: '#faf4e4', r: 18, lw: 2 });
         drawGuochaoFrame(ctx, 140, 50, 1000, 620, 'rgba(176,138,62,.5)');
-        txt(ctx, `施 政 · 百策治国（${total} 策）`, cx, 78, { size: 23, align: 'center', weight: 700 });
-        txt(ctx, `每次施政耗 1 行动点 · 当前 ${S.ap}/${S.apMax} · 黄金 ${Math.floor(S.goldOZ)} 两 · 白银 ${Math.round(S.gold)} 两`, cx, 104, { size: 12.5, align: 'center', color: C.faint });
-        const openCat = m.cat || null;
-        // 类别折叠条：默认全部收起，点一类展开，再点收起
-        cats.forEach((ct, i) => {
-          const bx = 152 + i * 134; const by = 118; const bw = 128; const bh = 38;
-          const ownedN = ct.list.filter((p) => S.owned.includes(p.id)).length;
-          const act = openCat === ct.id;
-          btn(ctx, { x: bx, y: by, w: bw, h: bh }, `${act ? '▾' : '▸'} ${ct.name}`, { size: 14, active: act, activeFill: ct.color, fill: act ? '#fff3dc' : '#fdf8ec', color: act ? '#fff7ea' : C.ink, sub: `已行 ${ownedN}/${ct.list.length}`, subSize: 9.5 });
-          G.hot(bx, by, bw, bh, () => { if (act) { m.cat = null; } else { m.cat = ct.id; m.page = 0; } });
+        txt(ctx, `施 政 · 百策合一（${total} 策）`, cx, 76, { size: 23, align: 'center', weight: 700 });
+        txt(ctx, `已颁行 ${ownedTotal} 策 · 每次施政耗 1 行动点（当前 ${S.ap}/${S.apMax}）· 黄金 ${Math.floor(S.goldOZ)} 两 · 白银 ${Math.round(S.gold)} 两`, cx, 100, { size: 12.2, align: 'center', color: C.faint, maxW: 960 });
+        // 类别色签图例一行，仅作颜色说明，不分割列表
+        let lx = 176;
+        POLICY_CATS.concat([localCat]).forEach((ct) => {
+          rr(ctx, lx, 112, 8, 8, 2); ctx.fillStyle = ct.color; ctx.fill();
+          txt(ctx, ct.name, lx + 13, 121, { size: 10, color: C.ink2 });
+          lx += 24 + ctx.measureText(ct.name).width;
         });
-        if (!openCat) {
-          // 全部收起：只显示各类概览
-          rr(ctx, 160, 170, 960, 380, 12); ctx.fillStyle = 'rgba(255,252,244,.6)'; ctx.fill();
-          cats.forEach((ct, i) => {
-            const y = 182 + i * 50; const ownedN = ct.list.filter((p) => S.owned.includes(p.id)).length;
-            const costMin = ct.list.reduce((a2, p) => Math.min(a2, p.cost), 1e9);
-            rr(ctx, 172, y, 936, 42, 9); ctx.fillStyle = 'rgba(42,33,24,.045)'; ctx.fill();
-            rr(ctx, 184, y + 13, 16, 16, 4); ctx.fillStyle = ct.color; ctx.fill();
-            txt(ctx, ct.name, 212, y + 27, { size: 15.5, weight: 700, color: C.ink });
-            txt(ctx, `${ct.list.length} 条`, 336, y + 27, { size: 12.5, color: C.ink2 });
-            txt(ctx, `已颁行 ${ownedN} 条`, 430, y + 27, { size: 12.5, color: ownedN ? C.jade : C.faint });
-            txt(ctx, `银 ${costMin} 起`, 590, y + 27, { size: 12.5, color: C.gold });
-            txt(ctx, '点开查看 ▸', 1092, y + 27, { size: 12.5, align: 'right', color: C.red, weight: 700 });
-            G.hot(172, y, 936, 42, () => { m.cat = ct.id; m.page = 0; });
-          });
-          rr(ctx, 160, 560, 960, 40, 10); ctx.fillStyle = 'rgba(158,47,40,.06)'; ctx.fill();
-          txt(ctx, '百策已按「政治 · 经济 · 文化 · 外交 · 基本国策 · 军事 · 本朝新政」收起，点任一类别即可展开览阅、颁行。', cx, 585, { size: 13, align: 'center', color: C.ink2, maxW: 920 });
-        } else {
-          const cat = cats.find((c2) => c2.id === openCat);
-          const list = cat.list;
-          const per = 10;
-          const pages = Math.max(1, Math.ceil(list.length / per));
-          const page = clamp(m.page || 0, 0, pages - 1); m.page = page;
-          txt(ctx, `${cat.name} · 共 ${list.length} 条 · 已颁行 ${list.filter((p) => S.owned.includes(p.id)).length} 条`, 176, 178, { size: 13.5, weight: 700, color: cat.color });
-          ctx.save(); rr(ctx, 150, 186, 980, 348, 12); ctx.clip();
-          list.slice(page * per, page * per + per).forEach((p, i) => {
-            const col = i % 2; const row = Math.floor(i / 2);
-            const x = 162 + col * 478; const y = 190 + row * 68;
-            const owned = S.owned.includes(p.id);
-            rr(ctx, x, y, 466, 62, 9); ctx.fillStyle = owned ? 'rgba(61,107,92,.1)' : 'rgba(42,33,24,.045)'; ctx.fill();
-            txt(ctx, p.name, x + 12, y + 22, { size: 15.5, weight: 700, maxW: 280 });
-            txt(ctx, `银 ${p.cost}`, x + 336, y + 22, { size: 12.5, align: 'right', color: S.gold < p.cost ? C.red : C.ink2 });
-            wrapText(ctx, p.desc, x + 12, y + 42, 330, 16, { size: 11.5, color: C.ink2 });
-            const bx = x + 382; const by2 = y + 16; const bw = 74; const bh = 30;
-            const dis = owned || S.gold < p.cost || S.ap < 1;
-            btn(ctx, { x: bx, y: by2, w: bw, h: bh }, owned ? '已颁行' : '颁 行', { primary: !dis, size: 13, disabled: dis });
+        const per = 15;
+        const pages = Math.max(1, Math.ceil(total / per));
+        const page = clamp(m.page || 0, 0, pages - 1); m.page = page;
+        ctx.save(); rr(ctx, 150, 132, 980, 406, 12); ctx.clip();
+        all.slice(page * per, page * per + per).forEach((it, i) => {
+          const p = it.p; const ct = it.cat;
+          const col = i % 3; const row = Math.floor(i / 3);
+          const x = 158 + col * 324; const y = 136 + row * 79;
+          const owned = S.owned.includes(p.id);
+          rr(ctx, x, y, 316, 72, 10); ctx.fillStyle = owned ? 'rgba(61,107,92,.11)' : 'rgba(42,33,24,.045)'; ctx.fill();
+          if (owned) { ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(61,107,92,.45)'; ctx.stroke(); }
+          // 类别色签
+          rr(ctx, x + 10, y + 8, 42, 17, 5); ctx.fillStyle = ct.color; ctx.fill();
+          txt(ctx, ct.name.length > 4 ? ct.name.slice(0, 4) : ct.name, x + 31, y + 19.5, { size: 9.5, align: 'center', color: '#fff8ea', weight: 700 });
+          txt(ctx, p.name, x + 58, y + 21, { size: 14.2, weight: 700, maxW: 176 });
+          txt(ctx, `银 ${p.cost}`, x + 304, y + 21, { size: 11.5, align: 'right', color: S.gold < p.cost ? C.red : C.ink2 });
+          wrapText(ctx, p.desc, x + 10, y + 41, 214, 14, { size: 10.2, color: C.ink2 });
+          if (owned) {
+            txt(ctx, '✓ 已颁行', x + 274, y + 50, { size: 11.5, align: 'center', color: C.jade, weight: 700 });
+          } else {
+            const bx = x + 238; const by2 = y + 37; const bw = 70; const bh = 27;
+            const dis = S.gold < p.cost || S.ap < 1;
+            btn(ctx, { x: bx, y: by2, w: bw, h: bh }, '颁 行', { primary: !dis, size: 12.5, disabled: dis });
             if (!dis) G.hot(bx, by2, bw, bh, () => scPolicyApply(G, p.id));
-          });
-          ctx.restore();
-          if (pages > 1) {
-            btn(ctx, { x: 392, y: 544, w: 96, h: 30 }, '‹ 上页', { size: 13, disabled: page <= 0 });
-            if (page > 0) G.hot(392, 544, 96, 30, () => { m.page = page - 1; });
-            txt(ctx, `${page + 1} / ${pages}`, 530, 564, { size: 13, align: 'center', color: C.ink2 });
-            btn(ctx, { x: 632, y: 544, w: 96, h: 30 }, '下页 ›', { size: 13, disabled: page >= pages - 1 });
-            if (page < pages - 1) G.hot(632, 544, 96, 30, () => { m.page = page + 1; });
           }
-          btn(ctx, { x: 520, y: 544, w: 96, h: 30 }, '收起', { size: 13 });
-          G.hot(520, 544, 96, 30, () => { m.cat = null; });
+        });
+        ctx.restore();
+        if (pages > 1) {
+          btn(ctx, { x: 368, y: 548, w: 96, h: 32 }, '‹ 上页', { size: 13, disabled: page <= 0 });
+          if (page > 0) G.hot(368, 548, 96, 32, () => { m.page = page - 1; });
+          txt(ctx, `第 ${page + 1} / ${pages} 页`, 512, 568, { size: 13, align: 'center', color: C.ink2 });
+          btn(ctx, { x: 560, y: 548, w: 96, h: 32 }, '下页 ›', { size: 13, disabled: page >= pages - 1 });
+          if (page < pages - 1) G.hot(560, 548, 96, 32, () => { m.page = page + 1; });
+        } else {
+          txt(ctx, `共 ${total} 策`, cx, 568, { size: 13, align: 'center', color: C.ink2 });
         }
         btn(ctx, { x: 950, y: 602, w: 130, h: 34 }, '关 闭', { size: 14 });
         G.hot(950, 602, 130, 34, () => { G.modal = null; });
@@ -5560,7 +5573,7 @@
     G.leaveBattle = G.leaveDuel;
 
     // 测试/调试入口
-    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS };
+    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS };
     // 兼容热更新/外部调试
     G.openScenario = function (i) {
       G.loading = null; G.trans = null;
