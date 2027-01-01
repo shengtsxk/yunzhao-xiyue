@@ -121,7 +121,8 @@ test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资�
   assert.match(game, /class SandTable3D/);
   assert.match(game, /getContext\('webgl'/);
   assert.match(game, /CHINA_OUTLINE/);
-  assert.match(game, /拖动平移 · 滚轮\/双指缩放 · 继续放大见城景 · 右键旋转/);
+  assert.match(game, /拖动平移 · 滚轮缩放/);
+  assert.match(game, /双指捏合 · 放大入城景/);
   assert.match(game, /ensureScene3D/);
   assert.match(game, /BATTLE_BASE_A = \{ nx: 0\.11, ny: 0\.36/);
   assert.match(game, /BATTLE_BASE_B = \{ nx: 0\.72, ny: 0\.65/);
@@ -254,7 +255,13 @@ test('1.8.0 曦月殿：各朝代专属历史舆图与城市标注', () => {
   assert.match(game, /G\.mapView = 'image'/);
   assert.match(game, /const nearDetail = G\.scenCam\.dist <= 0\.60;/);
   assert.match(game, /drawDynastyMapBase\(t, S\)/);
-  assert.match(game, /scMapProjectUV\(c\[3\], c\[4\]\)/);
+  assert.match(game, /const MAP_WARP_ANCHORS = \{/);
+  assert.match(game, /function cityMapUV\(mapKey, nx, ny\)/);
+  assert.match(game, /const uv = cityMapUVFor\(key, i\)/);
+  assert.match(game, /scMapProjectUV\(uv\.u, uv\.v\)/);
+  assert.match(game, /const MAP_FIT = \(\(\) => \{/);
+  assert.match(game, /const MAP_FRAME = \{/);
+  assert.match(game, /'册', W - 28/);
   assert.match(game, /切换 3D 沙盘 \/ 朝代舆图/);
   for (const k of ['qin','han','sanguo','jin','nanbei','suitang','song','yuanmingqing','chunqiu','zhanguo']) {
     const p = path.join(root, 'src/renderer/assets/xiyue/maps', k + '.jpg');

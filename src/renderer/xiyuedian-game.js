@@ -1989,7 +1989,7 @@
       regions, factions, relations, owned: [],
       mod: { atk: 0, def: 0, recruit: 0, goldTurn: 0, foodTurn: 0, moraleTurn: 0, prestigeTurn: 0, attractionTurn: 0, influenceTurn: 0, techTurn: 0, trade: 0, apMax: 0, pactSun: 0, stability: 0, stratMul: 0 },
       selected: null, log: [def.intro], finished: false, win: false, turnLog: [],
-      tab: 'city', rebelN: 0, stratLog: [], winStreak: 0, cOwn, cGar, selCity: null, panelOpen: true,
+      tab: 'city', rebelN: 0, stratLog: [], winStreak: 0, cOwn, cGar, selCity: null, panelOpen: false,
     };
   }
   // =========================================================================
@@ -3702,19 +3702,121 @@
       }
       return rec.ok ? rec.img : null;
     }
+    // ===== 地图视口：把 16:9 朝代舆图居中铺在顶栏与底部行动栏之间，四周留白做国风画框 =====
+    const MAP_AREA = { x: 16, y: 114, w: 1248, h: 506 };
+    const MAP_FIT = (() => {
+      const aspect = 2048 / 1152;
+      let mh = MAP_AREA.h - 2; let mw = mh * aspect;
+      if (mw > MAP_AREA.w - 16) { mw = MAP_AREA.w - 16; mh = mw / aspect; }
+      const x = MAP_AREA.x + (MAP_AREA.w - mw) / 2;
+      const y = MAP_AREA.y + (MAP_AREA.h - mh) / 2;
+      return { x, y, w: mw, h: mh, cx: x + mw / 2, cy: y + mh / 2 };
+    })();
+    const MAP_FRAME = { x: MAP_FIT.x - 9, y: MAP_FIT.y - 9, w: MAP_FIT.w + 18, h: MAP_FIT.h + 18 };
     function scMapProjectUV(nx, ny) {
-      // 与 2D 水墨舆图 / 城池 anchors 共用同一投影，缩放跨层级时城池不跳位
-      return sc2ProjectG((nx - 0.5) * S3_W, (ny - 0.5) * S3_D);
+      // 地图直接投影进画框视口：平移/缩放/双指捏合全部作用在同一坐标系，城市与舆图地形不再错位
+      const cam = G.scenCam;
+      const zk = (1.92 / cam.dist) || 1;
+      const ux = (nx - 0.5) - cam.tx * 0.55;
+      const uy = (ny - 0.5) - cam.tz * 0.55;
+      return { x: MAP_FIT.cx + ux * MAP_FIT.w * zk, y: MAP_FIT.cy + uy * MAP_FIT.h * zk };
+    }
+    // ===== 城市—舆图配准：AI 历史舆图的东西部比例并非等经纬，按每类底图的沿岸/山川地标做 IDW 平滑配准 =====
+    const MAP_WARP_ANCHORS = {
+      A: [
+        ['喀什', 0.115, 0.360], ['乌鲁木齐', 0.285, 0.255], ['拉萨', 0.250, 0.635], ['兰州', 0.425, 0.480],
+        ['西安', 0.490, 0.580], ['成都', 0.445, 0.610], ['重庆', 0.505, 0.635], ['昆明', 0.440, 0.765],
+        ['北京', 0.695, 0.315], ['哈尔滨', 0.755, 0.135], ['郑州', 0.555, 0.505], ['武汉', 0.625, 0.620],
+        ['南京', 0.765, 0.565], ['杭州', 0.785, 0.595], ['青岛', 0.795, 0.465], ['长沙', 0.635, 0.715],
+        ['广州', 0.675, 0.855], ['三亚', 0.600, 0.925], ['台北', 0.835, 0.815],
+      ],
+      zhanguo: [
+        ['喀什', 0.115, 0.350], ['乌鲁木齐', 0.290, 0.240], ['拉萨', 0.250, 0.620], ['兰州', 0.430, 0.460],
+        ['西安', 0.490, 0.555], ['成都', 0.450, 0.610], ['重庆', 0.510, 0.630], ['昆明', 0.450, 0.770],
+        ['北京', 0.700, 0.285], ['哈尔滨', 0.755, 0.115], ['郑州', 0.560, 0.480], ['武汉', 0.630, 0.615],
+        ['南京', 0.775, 0.540], ['杭州', 0.800, 0.590], ['青岛', 0.795, 0.405], ['长沙', 0.640, 0.720],
+        ['广州', 0.665, 0.865], ['三亚', 0.600, 0.930], ['台北', 0.805, 0.755],
+      ],
+      suitang: [
+        ['喀什', 0.100, 0.345], ['乌鲁木齐', 0.300, 0.255], ['拉萨', 0.270, 0.620], ['兰州', 0.440, 0.470],
+        ['西安', 0.510, 0.525], ['成都', 0.455, 0.600], ['重庆', 0.515, 0.625], ['昆明', 0.450, 0.735],
+        ['北京', 0.695, 0.355], ['哈尔滨', 0.790, 0.155], ['郑州', 0.575, 0.500], ['武汉', 0.625, 0.610],
+        ['南京', 0.770, 0.560], ['杭州', 0.795, 0.585], ['青岛', 0.800, 0.455], ['长沙', 0.645, 0.700],
+        ['广州', 0.695, 0.850], ['三亚', 0.615, 0.935], ['台北', 0.800, 0.755],
+      ],
+      yuanmingqing: [
+        ['喀什', 0.100, 0.340], ['乌鲁木齐', 0.310, 0.260], ['拉萨', 0.250, 0.630], ['兰州', 0.450, 0.480],
+        ['西安', 0.520, 0.530], ['成都', 0.460, 0.600], ['重庆', 0.520, 0.620], ['昆明', 0.460, 0.730],
+        ['北京', 0.715, 0.300], ['哈尔滨', 0.800, 0.130], ['郑州', 0.590, 0.490], ['武汉', 0.640, 0.600],
+        ['南京', 0.790, 0.550], ['杭州', 0.815, 0.575], ['青岛', 0.805, 0.425], ['长沙', 0.660, 0.700],
+        ['广州', 0.690, 0.855], ['三亚', 0.630, 0.945], ['台北', 0.830, 0.820],
+      ],
+    };
+    const MAP_WARP_GROUP = {
+      qin: 'A', han: 'A', song: 'A', chunqiu: 'A', sanguo: 'A', jin: 'A', nanbei: 'A', wudai: 'A',
+      xia: 'A', shang: 'A', zhou: 'A', zhanguo: 'zhanguo', tang: 'suitang', sui: 'suitang',
+      ming: 'yuanmingqing', yuan: 'yuanmingqing', qing: 'yuanmingqing', duel: 'suitang',
+    };
+    const WARP_ANCHOR_CACHE = {};
+    function warpAnchorsFor(group) {
+      if (WARP_ANCHOR_CACHE[group]) return WARP_ANCHOR_CACHE[group];
+      const pts = [];
+      (MAP_WARP_ANCHORS[group] || MAP_WARP_ANCHORS.A).forEach((a) => {
+        const c = CITIES.find((x) => x[0] === a[0]);
+        if (c) pts.push({ x: c[3], y: c[4], u: a[1], v: a[2] });
+      });
+      WARP_ANCHOR_CACHE[group] = pts;
+      return pts;
+    }
+    function cityMapUV(mapKey, nx, ny) {
+      const pts = warpAnchorsFor(MAP_WARP_GROUP[mapKey] || 'A');
+      if (!pts.length) return { u: nx, v: ny };
+      let sw = 0; let su = 0; let sv = 0;
+      for (let i = 0; i < pts.length; i += 1) {
+        const q = pts[i]; const dx = nx - q.x; const dy = ny - q.y; const d2 = dx * dx + dy * dy;
+        if (d2 < 0.000004) return { u: q.u, v: q.v };
+        const w = 1 / Math.pow(d2, 0.95);
+        sw += w; su += w * q.u; sv += w * q.v;
+      }
+      return { u: clamp(su / sw, 0.04, 0.96), v: clamp(sv / sw, 0.045, 0.955) };
+    }
+    const CITY_UV_CACHE = {};
+    function cityMapUVFor(mapKey, i) {
+      const ck = mapKey + ':' + i;
+      if (CITY_UV_CACHE[ck]) return CITY_UV_CACHE[ck];
+      const c = CITIES[i];
+      const r = cityMapUV(mapKey, c[3], c[4]);
+      CITY_UV_CACHE[ck] = r;
+      return r;
     }
     function drawDynastyMapBase(t, S) {
       const cam = G.scenCam; const zk = 1.92 / cam.dist || 1;
       const key = dynMapKeyFor(S); const img = ensureDynMap(key);
-      ctx.fillStyle = '#eadfc8'; ctx.fillRect(0, 0, W, H);
+      // 画布底：宣纸暖色 + 淡墨远山晕染
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#f4ecdb'); bg.addColorStop(0.55, '#ede1ca'); bg.addColorStop(1, '#e2d3b8');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      const wash = ctx.createRadialGradient(W * 0.18, H * 0.2, 20, W * 0.18, H * 0.2, 420);
+      wash.addColorStop(0, 'rgba(120,100,72,.10)'); wash.addColorStop(1, 'rgba(120,100,72,0)');
+      ctx.fillStyle = wash; ctx.fillRect(0, 0, W, H);
+      const wash2 = ctx.createRadialGradient(W * 0.86, H * 0.84, 20, W * 0.86, H * 0.84, 380);
+      wash2.addColorStop(0, 'rgba(150,52,40,.07)'); wash2.addColorStop(1, 'rgba(150,52,40,0)');
+      ctx.fillStyle = wash2; ctx.fillRect(0, 0, W, H);
+
+      // 画框底托与投影先画，随后舆图铺满内框
+      ctx.save();
+      ctx.shadowColor = 'rgba(60,42,18,.28)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+      rr(ctx, MAP_FRAME.x, MAP_FRAME.y, MAP_FRAME.w, MAP_FRAME.h, 18);
+      ctx.fillStyle = '#efe4ce'; ctx.fill();
+      ctx.restore();
+      ctx.save();
+      // 地图视口圆角裁剪：平移/缩放后的舆图不会溢出顶栏与底部行动栏
+      rr(ctx, MAP_FIT.x, MAP_FIT.y, MAP_FIT.w, MAP_FIT.h, 14); ctx.clip();
+      ctx.fillStyle = '#e9dcc4'; ctx.fillRect(MAP_FIT.x, MAP_FIT.y, MAP_FIT.w, MAP_FIT.h);
       if (img) {
         const p0 = scMapProjectUV(0, 0); const p1 = scMapProjectUV(1, 0); const p3 = scMapProjectUV(0, 1);
         const iw = img.naturalWidth || 2048; const ih = img.naturalHeight || 1152;
         ctx.save();
-        ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
         ctx.imageSmoothingEnabled = true;
         try { ctx.imageSmoothingQuality = 'high'; } catch (_) {}
         ctx.transform((p1.x - p0.x) / iw, (p1.y - p0.y) / iw, (p3.x - p0.x) / ih, (p3.y - p0.y) / ih, p0.x, p0.y);
@@ -3739,52 +3841,62 @@
           ctx.font = `900 ${Math.round(fs)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = 'rgba(30,22,13,.92)';
           ctx.fillText(patchLabel, px + pw / 2, py + ph * 0.48);
-          const small = S.def.dyn && S.def.dyn !== patchLabel ? '' : '';
-          if (small) ctx.fillText(small, px + pw / 2, py + ph * 0.82);
           ctx.restore();
         }
         ctx.restore();
-        const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.36, W / 2, H / 2, H * 0.98);
-        vg.addColorStop(0, 'rgba(244,233,210,0)'); vg.addColorStop(1, 'rgba(72,54,30,.2)');
-        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+        const vg = ctx.createRadialGradient(MAP_FIT.cx, MAP_FIT.cy, MAP_FIT.h * 0.34, MAP_FIT.cx, MAP_FIT.cy, MAP_FIT.h * 0.85);
+        vg.addColorStop(0, 'rgba(244,233,210,0)'); vg.addColorStop(1, 'rgba(72,54,30,.22)');
+        ctx.fillStyle = vg; ctx.fillRect(MAP_FIT.x, MAP_FIT.y, MAP_FIT.w, MAP_FIT.h);
       } else {
-        const bg = ctx.createLinearGradient(0, 0, 0, H);
-        bg.addColorStop(0, '#f2e8d2'); bg.addColorStop(1, '#dfd0b4');
-        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+        const bgl = ctx.createLinearGradient(0, MAP_FIT.y, 0, MAP_FIT.y + MAP_FIT.h);
+        bgl.addColorStop(0, '#f2e8d2'); bgl.addColorStop(1, '#dfd0b4');
+        ctx.fillStyle = bgl; ctx.fillRect(MAP_FIT.x, MAP_FIT.y, MAP_FIT.w, MAP_FIT.h);
         txt(ctx, '朝代舆图载入中…', W / 2, H / 2, { size: 18, align: 'center', color: C.ink2 });
       }
-      // 疆域归属：淡红晕染 + 墨线描边，尽量保留古地图原貌
-      REGIONS.forEach((r) => {
-        const reg = S.regions[r.id]; const own = reg.owner === 'p';
+      // 疆域归属交由城池颜色表达；不再叠加生硬的区域折线框，舆图更干净
+      ctx.restore(); // end map viewport clip
+
+      // 国风画框：只描边不盖图，双层描金边 + 四角回纹
+      rr(ctx, MAP_FRAME.x, MAP_FRAME.y, MAP_FRAME.w, MAP_FRAME.h, 18);
+      ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(158,47,40,.72)'; ctx.stroke();
+      rr(ctx, MAP_FRAME.x + 4, MAP_FRAME.y + 4, MAP_FRAME.w - 8, MAP_FRAME.h - 8, 14);
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(176,138,62,.75)'; ctx.stroke();
+      // 四角金色回纹
+      const corner = (cx0, cy0, fx, fy) => {
+        ctx.save(); ctx.strokeStyle = 'rgba(176,138,62,.85)'; ctx.lineWidth = 1.4;
         ctx.beginPath();
-        REGION_POLY[r.id].forEach(([px, py], k) => {
-          const nx = r.nx + (px - r.x) / 752; const ny = r.ny + (py - r.y) / 550;
-          const p = scMapProjectUV(nx, ny);
-          if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-        });
-        ctx.closePath();
-        ctx.fillStyle = own ? 'rgba(196,58,48,.08)' : 'rgba(90,74,48,.03)'; ctx.fill();
-        ctx.lineWidth = clamp(1.4 * Math.sqrt(zk), 1, 3.2); ctx.strokeStyle = own ? 'rgba(158,44,34,.45)' : 'rgba(64,50,30,.26)'; ctx.stroke();
-        if (S.selected && S.selected !== r.id && S.regions[S.selected].owner === 'p' && !own && ADJ[S.selected].includes(r.id)) {
-          ctx.save(); ctx.lineWidth = clamp(2.6 * Math.sqrt(zk), 2, 6); ctx.strokeStyle = 'rgba(201,134,26,.85)'; ctx.setLineDash([8, 6]); ctx.stroke(); ctx.restore();
-        }
-        if (S.selected === r.id) {
-          ctx.save(); ctx.lineWidth = clamp(3 * Math.sqrt(zk), 2.4, 7); ctx.strokeStyle = C.gold2; ctx.stroke(); ctx.restore();
-        }
-      });
+        ctx.moveTo(cx0 + fx * 18, cy0 + fy * 4); ctx.lineTo(cx0 + fx * 4, cy0 + fy * 4); ctx.lineTo(cx0 + fx * 4, cy0 + fy * 18);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(158,47,40,.55)'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx0 + fx * 24, cy0 + fy * 9); ctx.lineTo(cx0 + fx * 9, cy0 + fy * 9); ctx.lineTo(cx0 + fx * 9, cy0 + fy * 24);
+        ctx.stroke(); ctx.restore();
+      };
+      corner(MAP_FRAME.x, MAP_FRAME.y, 1, 1);
+      corner(MAP_FRAME.x + MAP_FRAME.w, MAP_FRAME.y, -1, 1);
+      corner(MAP_FRAME.x, MAP_FRAME.y + MAP_FRAME.h, 1, -1);
+      corner(MAP_FRAME.x + MAP_FRAME.w, MAP_FRAME.y + MAP_FRAME.h, -1, -1);
+
+      // 城池锚点：使用配准后的 uv 投到画框，确保每座城落在舆图对应地理位置上
       const anchors = { ok: true, cities: new Array(CITIES.length) };
-      REGIONS.forEach((r) => {
-        const c = scMapProjectUV(r.nx, r.ny);
+      for (let i = 0; i < CITIES.length; i += 1) {
+        const uv = cityMapUVFor(key, i);
+        const p = scMapProjectUV(uv.u, uv.v);
+        anchors.cities[i] = (p.x < MAP_FIT.x - 60 || p.x > MAP_FIT.x + MAP_FIT.w + 60 || p.y < MAP_FIT.y - 50 || p.y > MAP_FIT.y + MAP_FIT.h + 50) ? null : { x: p.x, y: p.y };
+      }
+      REGIONS.forEach((r, ri) => {
+        const list = CITY_BY_REGION[ri] || [];
+        let su2 = 0; let sv2 = 0; let cnt = 0;
+        for (const ci of list) { const uv = cityMapUVFor(key, ci); su2 += uv.u; sv2 += uv.v; cnt += 1; }
+        const uv = cnt ? { u: su2 / cnt, v: sv2 / cnt } : cityMapUV(key, r.nx, r.ny);
+        const c = scMapProjectUV(uv.u, uv.v);
         anchors[r.id] = { x: c.x, y: c.y - 24, bx: c.x, by: c.y };
       });
-      for (let i = 0; i < CITIES.length; i += 1) {
-        const c = CITIES[i]; const p = scMapProjectUV(c[3], c[4]);
-        anchors.cities[i] = (p.x < -240 || p.x > W + 240 || p.y < -140 || p.y > H + 140) ? null : { x: p.x, y: p.y };
-      }
-      // 左上角朝代舆图题签（位于 HUD 下方，提示当前所用朝代图卷）
+      // 舆图题签（画框右下角，不遮城池）
       const tagKey = DYN_MAP_NAMES[S.def.id] || S.def.dyn;
-      rr(ctx, 16, 662, 150, 26, 13); ctx.fillStyle = 'rgba(30,24,16,.62)'; ctx.fill();
-      txt(ctx, `《${tagKey}》历史舆图 · 标注城市`, 91, 679, { size: 10.5, align: 'center', color: '#f4e9d2' });
+      rr(ctx, MAP_FIT.x + MAP_FIT.w - 174, MAP_FIT.y + 9, 160, 22, 11);
+      ctx.fillStyle = 'rgba(30,24,16,.58)'; ctx.fill();
+      txt(ctx, `《${tagKey}》历史舆图 · 标注城市`, MAP_FIT.x + MAP_FIT.w - 94, MAP_FIT.y + 20, { size: 10.2, align: 'center', color: '#f4e9d2' });
       return anchors;
     }
 
@@ -4081,9 +4193,9 @@
     }
     function scCityIconSize(cam) {
       const dk = scDetailK(cam);
-      if (dk <= 0) return G._scenBase === 'image' ? clamp(Math.round(cam.dist * 9), 14, 28) : clamp(Math.round(cam.dist * 12), 20, 38);
+      if (dk <= 0) return G._scenBase === 'image' ? clamp(Math.round(9 + (1.92 - cam.dist) * 6.2), 9, 24) : clamp(Math.round(cam.dist * 12), 20, 38);
       const deep = clamp((SC_DETAIL_FULL - cam.dist) / (SC_DETAIL_FULL - SC_CAM_MIN), 0, 1);
-      return Math.round(20 + 56 * dk + 20 * deep);
+      return Math.round(22 + 54 * dk + 20 * deep);
     }
     function drawScenario3DOverlay(t, S, anchors) {
       const ca = anchors.cities; if (!ca) return;
@@ -4149,10 +4261,14 @@
         icons.push({ i, x0: a.x - sz * 0.5, y0: a.y - sz + 2, x1: a.x + sz * 0.5, y1: a.y + 2 });
       }
       const labels = [];
+      // 默认总览只标注地级市与都城，放大后（×1.6 起）再逐步标注全部县级市，避免近千个名字糊成一团
+      const showAllNames = cam.dist <= 0.95 || dk > 0;
       for (let i = 0; i < CITIES.length; i += 1) {
         const a = ca[i]; if (!a || (drawDetail && cardAtEdge(a))) continue;
         const capName = capMap.get(i) || '';
-        labels.push({ i, a, cap: capName, must: i === sel || tgtSet.has(i) || !!capName, ord: capName ? 3 : (i === sel ? 2 : (tgtSet.has(i) ? 1 : 0)) });
+        const must = i === sel || tgtSet.has(i) || !!capName;
+        if (!showAllNames && !must && CITIES[i][7] !== 1) continue;
+        labels.push({ i, a, cap: capName, must, ord: capName ? 3 : (i === sel ? 2 : (tgtSet.has(i) ? 1 : 0)), pref: !showAllNames && CITIES[i][7] === 1 });
       }
       labels.sort((x, y) => (y.ord - x.ord) || (x.a.y - y.a.y) || (x.a.x - y.a.x));
       ctx.font = `700 11px ${FONT}`;
@@ -4161,6 +4277,7 @@
       for (const it of labels) {
         if (it.cap) continue;
         const name = CITIES[it.i][0];
+        ctx.font = `700 ${it.pref ? 10.5 : 10}px ${FONT}`;
         let tw = CITY_TW[name];
         if (tw == null) { tw = ctx.measureText(name).width; CITY_TW[name] = tw; }
         const bw = tw + 4; const bh = 12;
@@ -4199,14 +4316,15 @@
           ctx.fillStyle = it.i === sel ? 'rgba(158,47,40,.95)' : 'rgba(30,24,16,.84)'; ctx.fill();
           txt(ctx, txt2, it.a.x, byDraw - 2, { size: 11, align: 'center', weight: 700, color: it.i === sel ? '#fff6e6' : '#ffe2a8' });
         } else {
-          ctx.save(); ctx.shadowColor = 'rgba(255,250,238,.95)'; ctx.shadowBlur = 4;
-          txt(ctx, name, it.a.x, byDraw, { size: 11, align: 'center', weight: 700, color: '#22180e' });
+          ctx.save(); ctx.shadowColor = 'rgba(255,250,238,.98)'; ctx.shadowBlur = 4;
+          txt(ctx, name, it.a.x, byDraw, { size: 10.5, align: 'center', weight: it.pref ? 700 : 600, color: '#22180e' });
           ctx.restore();
         }
       }
       // 都城题签：最后绘制，金环 + 深红金边大字牌，全图始终清晰可见
       capMap.forEach((label, ci) => {
         const a = ca[ci]; if (!a) return;
+        if (a.x < MAP_FIT.x + 8 || a.x > MAP_FIT.x + MAP_FIT.w - 8 || a.y < MAP_FIT.y + 8 || a.y > MAP_FIT.y + MAP_FIT.h - 8) return;
         const cy = a.y - sz * 0.46;
         const rr0 = Math.max(sz * 0.86, 14);
         ctx.save();
@@ -4221,9 +4339,9 @@
         const selOrTgt = ci === sel || tgtSet.has(ci);
         const capTxt = `都 · ${label}${selOrTgt ? ' · 守军 ' + scCityGar(S, ci) : ''}`;
         const cw = ctx.measureText(capTxt).width + 18; const ch = 22;
-        let bx = Math.max(40 + cw / 2, Math.min(1240 - cw / 2, a.x));
+        let bx = Math.max(MAP_FIT.x + cw / 2 + 8, Math.min(MAP_FIT.x + MAP_FIT.w - cw / 2 - 8, a.x));
         let by = a.y - sz - 14;
-        if (by - ch < 104) by = a.y + sz + ch + 4;
+        if (by - ch < MAP_FIT.y + 6) by = a.y + sz + ch + 4;
         ctx.save();
         ctx.shadowColor = 'rgba(40,20,4,.45)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
         rr(ctx, bx - cw / 2, by - ch, cw, ch, 10);
@@ -4250,34 +4368,41 @@
       const st3 = ensureScene3D();
       // 默认使用当前朝代的专属历史舆图；可在工具条切换 3D 沙盘；深度放大切入 2D 城景层级
       const nearDetail = G.scenCam.dist <= 0.60;
-      const want3D = G.mapView === '3d' && !!st3;
-      G._scenBase = nearDetail ? 'paper2d' : (want3D ? '3d' : 'image');
+      const want3D = G.mapView === '3d' && !!st3 && !nearDetail;
+      // 深度放大也继续留在朝代舆图上放大（城景卡片浮现），不再跳去错位的 2D 底图，保证城市始终贴住地图位置
+      G._scenBase = want3D ? '3d' : 'image';
       G._scen2D = G._scenBase !== '3d';
       if (G._scenBase === '3d') {
         anchors = st3.render(S, G.scenCam, t);
         if (anchors && anchors.ok) ctx.drawImage(st3.canvas, 0, 0, W, H);
-      } else if (G._scenBase === 'image') {
-        anchors = drawDynastyMapBase(t, S);
       } else {
-        ctx.fillStyle = '#e8dcc2'; ctx.fillRect(0, 0, W, H);
-        anchors = drawScenarioMap2DFallback(t, S);
+        anchors = drawDynastyMapBase(t, S);
       }
-      if (anchors && anchors.ok) drawScenario3DOverlay(t, S, anchors);
+      if (anchors && anchors.ok) {
+        if (G._scenBase === 'image') {
+          ctx.save(); rr(ctx, MAP_FIT.x, MAP_FIT.y, MAP_FIT.w, MAP_FIT.h, 14); ctx.clip();
+          drawScenario3DOverlay(t, S, anchors);
+          ctx.restore();
+        } else drawScenario3DOverlay(t, S, anchors);
+      }
       G._scenAnchors = anchors;
 
       // 地图热区：地域（空地） + 城池（上层优先）
       if (!S.finished && !G.modal) {
+        const inMap = (x, y) => G._scenBase !== 'image' || (x >= MAP_FIT.x && x <= MAP_FIT.x + MAP_FIT.w && y >= MAP_FIT.y && y <= MAP_FIT.y + MAP_FIT.h);
         REGIONS.forEach((r) => {
           let px; let py;
           if (anchors && anchors[r.id]) { px = anchors[r.id].bx; py = anchors[r.id].by; }
           else { const p = regionPt(r); px = p.x * (W / 752); py = p.y * (H / 550); }
-          G.hot(px - 26, py - 22, 52, 44, () => clickRegion(r.id), { map: true, cursor: 'pointer', region: true });
+          if (!inMap(px, py)) return;
+          G.hot(px - 24, py - 20, 48, 40, () => clickRegion(r.id), { map: true, cursor: 'pointer', region: true });
         });
         if (anchors && anchors.cities) {
           const ca = anchors.cities; const isz = scCityIconSize(G.scenCam);
+          const hr = Math.max(isz, 15);
           for (let i = 0; i < CITIES.length; i += 1) {
-            const a = ca[i]; if (!a) continue;
-            G.hot(a.x - isz * 0.6, a.y - isz - 2, isz * 1.2, isz + 8, () => clickCity(i), { map: true, cursor: 'pointer', city: i });
+            const a = ca[i]; if (!a || !inMap(a.x, a.y)) continue;
+            G.hot(a.x - hr * 0.55, a.y - isz - 3, hr * 1.1, isz + 9, () => clickCity(i), { map: true, cursor: 'pointer', city: i });
           }
         }
       }
@@ -4303,7 +4428,10 @@
 
       // ======== 顶部数据面板 · 12 项国情数据 ========
       const st = scStats(S);
-      panel(ctx, 14, 56, 1252, 46, { fill: 'rgba(252,247,236,.9)', r: 12, lw: 1.2 });
+      // 顶栏数据：一整条宣纸长卷，细分隔线取代零碎小方块，更清爽
+      ctx.save(); ctx.shadowColor = 'rgba(60,42,18,.12)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+      panel(ctx, 14, 56, 1244, 44, { fill: 'rgba(252,247,236,.94)', r: 12, lw: 1.1 });
+      ctx.restore();
       const cells = [
         { l: '黄金', v: st.goldOZ + '两', c: C.gold },
         { l: '白银', v: st.silverTael + '两', c: S.gold < 0 ? C.red : C.ink },
@@ -4318,39 +4446,44 @@
         { l: '人口', v: fmtPop(st.pop), c: C.ink },
         { l: '面积', v: fmtAreaBrief(st.area), c: C.ink },
       ];
-      const cw = 101.5; const cgap = 3.4;
+      const cw = 100.4; const cgap = 3;
       cells.forEach((cl, i) => {
-        const x = 20 + i * (cw + cgap); const y = 60; const w = cw; const h = 38;
-        rr(ctx, x, y, w, h, 8); ctx.fillStyle = 'rgba(42,33,24,.05)'; ctx.fill();
-        txt(ctx, cl.l, x + 8, y + 14, { size: 9.5, color: C.faint });
+        const x = 20 + i * (cw + cgap); const y = 62; const w = cw; const h = 32;
+        if (i > 0) { ctx.beginPath(); ctx.moveTo(x - 2, y + 5); ctx.lineTo(x - 2, y + h - 5); ctx.strokeStyle = 'rgba(42,33,24,.09)'; ctx.lineWidth = 1; ctx.stroke(); }
+        txt(ctx, cl.l, x + 6, y + 10, { size: 9, color: C.faint });
         const vs = String(cl.v);
-        txt(ctx, vs, x + 8, y + 32, { size: vs.length > 10 ? 10 : (vs.length > 7 ? 11.5 : 13.5), weight: 700, color: cl.c, maxW: w - 12 });
+        txt(ctx, vs, x + 6, y + 26, { size: vs.length > 10 ? 9.5 : (vs.length > 7 ? 11 : 13), weight: 700, color: cl.c, maxW: w - 4 });
         if (cl.l === '面积') G.hot(x, y, w, h, () => G.toast(`疆域 ${st.cities} 城 · 人口 ${fmtPop(st.pop)} · 精确面积 ${fmtArea(st.area)}`));
       });
 
-      // 提示条（左下）
-      rr(ctx, 16, 608, 330, 24, 12); ctx.fillStyle = 'rgba(30,23,16,.6)'; ctx.fill();
-      txt(ctx, '拖动平移 · 滚轮/双指缩放 · 继续放大见城景 · 右键旋转', 181, 621, { size: 10.5, align: 'center', color: '#f4e9d2' });
+      // 操作提示（左侧留白处小笺，不遮地图）
+      rr(ctx, 14, 566, 138, 54, 10); ctx.fillStyle = 'rgba(252,247,236,.78)'; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(176,138,62,.4)'; ctx.stroke();
+      txt(ctx, '拖动平移 · 滚轮缩放', 83, 583, { size: 9.8, align: 'center', color: C.ink2 });
+      txt(ctx, '双指捏合 · 放大入城景', 83, 599, { size: 9.8, align: 'center', color: C.ink2 });
+      txt(ctx, '点城池选兵 · 点邻城攻取', 83, 613, { size: 9.2, align: 'center', color: C.faint });
 
       // 地图工具条（左中）
       const is3DView = G.mapView === '3d';
       const tools = [
         { l: '＋', fn: () => { G.scenCam.dist = clamp(G.scenCam.dist * 0.80, 0.18, 3.9); scFollowTerrain(G.scenCam); }, t: '放大' },
         { l: '－', fn: () => { G.scenCam.dist = clamp(G.scenCam.dist * 1.25, 0.18, 3.9); scFollowTerrain(G.scenCam); }, t: '缩小' },
-        { l: '⟳', fn: () => { G.scenCam.yaw += 0.45; }, t: '旋转' },
-        { l: '⌂', fn: () => { Object.assign(G.scenCam, { yaw: G.mapView === '3d' ? -0.10 : 0, pitch: 1.0, dist: 1.92, tx: 0.16, ty: 0.02, tz: 0.02 }); }, t: '复位' },
+        { l: '⟳', fn: () => { if (G.mapView === '3d') { G.scenCam.yaw += 0.45; } else { G.toast && G.toast('切到 3D 沙盘后可旋转，舆图模式请拖动平移'); } }, t: '旋转' },
+        { l: '⌂', fn: () => { Object.assign(G.scenCam, { yaw: G.mapView === '3d' ? -0.10 : 0, pitch: 1.0, dist: 1.92, tx: G.mapView === '3d' ? 0.16 : 0, ty: 0.02, tz: G.mapView === '3d' ? 0.02 : 0 }); }, t: '复位' },
         { l: is3DView ? '图' : '3D', small: !is3DView, fn: () => {
-          if (G.mapView === '3d') { G.mapView = 'image'; G.scenCam.yaw = 0; G.toast && G.toast('已切换 · 朝代历史舆图'); }
+          if (G.mapView === '3d') { G.mapView = 'image'; Object.assign(G.scenCam, { yaw: 0, tx: 0, tz: 0 }); G.toast && G.toast('已切换 · 朝代历史舆图'); }
           else if (ensureScene3D()) { G.mapView = '3d'; G.scenCam.yaw = -0.10; G.toast && G.toast('已切换 · 3D 华夏沙盘'); }
           else G.toast && G.toast('当前设备不支持 3D 沙盘，继续使用朝代舆图');
         }, t: '切换 3D 沙盘 / 朝代舆图' },
         { l: AU.on ? '♪' : '静', small: true, fn: () => { audioToggle(); G.toast && G.toast(AU.on ? '国风音乐已开启' : '国风音乐已关闭'); }, t: '国风音乐 开/关' },
       ];
       tools.forEach((tl, i) => {
-        const x = 16; const y = 284 + i * 46; const sz = 38;
-        rr(ctx, x, y, sz, sz, 12); ctx.fillStyle = 'rgba(252,247,236,.92)'; ctx.fill();
-        ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(176,138,62,.65)'; ctx.stroke();
-        txt(ctx, tl.l, x + sz / 2, y + sz / 2 + (tl.small ? 0.5 : 1), { size: tl.small ? 14 : 19, align: 'center', weight: 700, color: C.ink });
+        const x = 20; const y = 248 + i * 45; const sz = 38;
+        ctx.save(); ctx.shadowColor = 'rgba(60,42,18,.16)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+        rr(ctx, x, y, sz, sz, 12); ctx.fillStyle = 'rgba(252,247,236,.95)'; ctx.fill();
+        ctx.restore();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(176,138,62,.62)'; ctx.stroke();
+        txt(ctx, tl.l, x + sz / 2, y + sz / 2 + (tl.small ? 0.5 : 1), { size: tl.small ? 13.5 : 18.5, align: 'center', weight: 700, color: C.ink });
         G.hot(x, y, sz, sz, tl.fn);
       });
       // 缩放倍率 / 城景层级提示
@@ -4358,9 +4491,9 @@
       if (G.scenCam.dist < 1.15 || dkNow > 0.01) {
         const zoomX = (1.92 / G.scenCam.dist).toFixed(1);
         const tagW = dkNow > 0.25 ? 116 : 70;
-        rr(ctx, 62, 284, tagW, 38, 12); ctx.fillStyle = dkNow > 0.25 ? 'rgba(158,47,40,.9)' : 'rgba(252,247,236,.88)'; ctx.fill();
-        ctx.lineWidth = 1.2; ctx.strokeStyle = dkNow > 0.25 ? 'rgba(238,208,144,.9)' : 'rgba(176,138,62,.55)'; ctx.stroke();
-        txt(ctx, (dkNow > 0.25 ? '城景 · ' : '') + '×' + zoomX, 62 + tagW / 2, 303, { size: 11.5, align: 'center', weight: 700, color: dkNow > 0.25 ? '#fff3dc' : C.ink2 });
+        rr(ctx, 64, 248, tagW - 8, 32, 10); ctx.fillStyle = dkNow > 0.25 ? 'rgba(158,47,40,.92)' : 'rgba(252,247,236,.9)'; ctx.fill();
+        ctx.lineWidth = 1.1; ctx.strokeStyle = dkNow > 0.25 ? 'rgba(238,208,144,.9)' : 'rgba(176,138,62,.5)'; ctx.stroke();
+        txt(ctx, (dkNow > 0.25 ? '城景' : '×' + zoomX), 64 + (tagW - 8) / 2, 264, { size: 10.5, align: 'center', weight: 700, color: dkNow > 0.25 ? '#fff3dc' : C.ink2 });
         if (dkNow > 0.25 && S.selCity != null) {
           btn(ctx, { x: 704, y: 566, w: 144, h: 32 }, '城景详图 ›', { primary: true, size: 13 });
           G.hot(704, 566, 144, 32, () => { G.modal = { t: 'cityview', id: S.selCity }; });
@@ -4388,21 +4521,26 @@
       }
 
       // ======== 右侧悬浮面板（可收起）========
-      const PW = 404; const PX = W - 14 - PW; const PY = 114; const PH = 486;
+      const PW = 366; const PX = W - 12 - PW; const PY = 106; const PH = 532;
       if (S.panelOpen === false) {
-        rr(ctx, W - 54, 160, 40, 110, 14); ctx.fillStyle = 'rgba(252,247,236,.94)'; ctx.fill();
-        ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(176,138,62,.7)'; ctx.stroke();
-        txt(ctx, '展', W - 34, 196, { size: 16, align: 'center', weight: 700, color: C.ink });
-        txt(ctx, '开', W - 34, 218, { size: 16, align: 'center', weight: 700, color: C.ink });
-        txt(ctx, '面', W - 34, 242, { size: 16, align: 'center', weight: 700, color: C.ink });
-        G.hot(W - 54, 160, 40, 110, () => { S.panelOpen = true; });
+        ctx.save(); ctx.shadowColor = 'rgba(60,42,18,.2)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+        rr(ctx, W - 44, 268, 32, 108, 12); ctx.fillStyle = 'rgba(252,247,236,.95)'; ctx.fill();
+        ctx.restore();
+        ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(176,138,62,.7)'; ctx.stroke();
+        txt(ctx, '城', W - 28, 304, { size: 15, align: 'center', weight: 700, color: C.red });
+        txt(ctx, '册', W - 28, 326, { size: 15, align: 'center', weight: 700, color: C.red });
+        ctx.beginPath(); ctx.moveTo(W - 38, 338); ctx.lineTo(W - 18, 338); ctx.strokeStyle = 'rgba(176,138,62,.55)'; ctx.lineWidth = 1; ctx.stroke();
+        txt(ctx, '›', W - 28, 356, { size: 14, align: 'center', weight: 700, color: C.ink2 });
+        G.hot(W - 48, 264, 40, 116, () => { S.panelOpen = true; });
       } else {
-        panel(ctx, PX, PY, PW, PH, { fill: 'rgba(252,247,236,.94)', r: 16, lw: 1.4 });
-        drawGuochaoFrame(ctx, PX + 6, PY + 6, PW - 12, PH - 12, 'rgba(176,138,62,.35)');
+        ctx.save(); ctx.shadowColor = 'rgba(40,28,12,.28)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 6;
+        panel(ctx, PX, PY, PW, PH, { fill: 'rgba(252,247,236,.965)', r: 16, lw: 1.3 });
+        ctx.restore();
+        drawGuochaoFrame(ctx, PX + 6, PY + 6, PW - 12, PH - 12, 'rgba(176,138,62,.32)');
         const tabs = [['city', '城市'], ['diplo', '外交'], ['arts', '兵法'], ['goal', '目标']];
         const curTab = S.tab || 'city';
         tabs.forEach((tb, i) => {
-          const x = PX + 12 + i * 88; const y = PY + 8; const w = 82; const h = 28;
+          const x = PX + 12 + i * 74; const y = PY + 8; const w = 68; const h = 28;
           const act = curTab === tb[0];
           rr(ctx, x, y, w, h, 14); ctx.fillStyle = act ? C.red : 'rgba(42,33,24,.06)'; ctx.fill();
           if (act) { ctx.lineWidth = 1.2; ctx.strokeStyle = C.gold2; ctx.stroke(); }
@@ -4539,8 +4677,8 @@
 
       // ======== 底部：行动栏 ========
       const lastLog = S.log && S.log.length ? String(S.log[S.log.length - 1]) : '';
-      rr(ctx, 16, 606, 400, 26, 13); ctx.fillStyle = 'rgba(30,23,16,.62)'; ctx.fill();
-      txt(ctx, '起居注 · ' + (lastLog.length > 36 ? lastLog.slice(0, 36) + '…' : lastLog), 26, 623, { size: 10.5, color: '#efe1c6', maxW: 384 });
+      rr(ctx, MAP_FRAME.x + 14, MAP_FRAME.y + MAP_FRAME.h - 30, 404, 22, 11); ctx.fillStyle = 'rgba(30,23,16,.6)'; ctx.fill();
+      txt(ctx, '起居注 · ' + (lastLog.length > 36 ? lastLog.slice(0, 36) + '…' : lastLog), MAP_FRAME.x + 26, MAP_FRAME.y + MAP_FRAME.h - 19, { size: 10.2, color: '#efe1c6', maxW: 380 });
       panel(ctx, 14, 638, 1252, 72, { fill: 'rgba(252,247,236,.95)', r: 14 });
       const acts = [
         { l: '劝农', s: '粮草·民心', k: 'farm' }, { l: '兴商', s: '白银', k: 'trade' },
@@ -4582,7 +4720,7 @@
       const S = G.scen; if (!S || S.finished || G.modal) return;
       if (!duelGuard(G, S)) return;
       const reg = S.regions[id];
-      if (reg.owner === 'p') { S.selected = id; S.selCity = null; S.tab = 'city'; return; }
+      if (reg.owner === 'p') { S.selected = id; S.selCity = null; S.tab = 'city'; S.panelOpen = true; return; }
       if (S.selCity != null && scCityOwner(S, S.selCity) === 'p') { G.toast('点相邻的敌城即可出兵攻取；点己方地域名可改为整域出兵'); return; }
       if (!S.selected) G.toast('先点选己方地域或城池，再点相邻敌境出兵');
       else if (!ADJ[S.selected].includes(id)) G.toast('只能进攻与我方相邻的地域');
@@ -4593,7 +4731,7 @@
       if (!duelGuard(G, S)) return;
       const c = CITIES[i]; const owner = scCityOwner(S, i); const ri = c[2]; const rid = REGIONS[ri].id;
       if (owner === 'p') {
-        S.selCity = i; S.selected = rid; S.tab = 'city';
+        S.selCity = i; S.selected = rid; S.tab = 'city'; S.panelOpen = true;
         G.toast(`${c[0]} · 守军 ${scCityGar(S, i)} · 人口 ${fmtPop(c[5])} · 面积 ${fmtArea(c[6])}`);
         return;
       }
@@ -4607,7 +4745,7 @@
       for (let k = 0; k < CITIES.length; k += 1) if (scCityOwner(S, k) === 'p' && adj[k].includes(i)) { if (best < 0 || S.cGar[k] > S.cGar[best]) best = k; }
       if (best >= 0) {
         if (S.cGar[best] < 10) { G.toast(`${CITIES[best][0]}守军不足，先征兵再出征`); return; }
-        S.selCity = best;
+        S.selCity = best; S.panelOpen = true;
         G.modal = { t: 'cityAttack', from: best, to: i, strat: null, page: 0 };
         return;
       }
@@ -5286,7 +5424,7 @@
       G.battle = null; G.lastCfg = cfg;
       G.scenIdx = findTangScenarioIdx();
       G.mapView = 'image';
-      G.scenCam = { yaw: 0, pitch: 1.0, dist: 1.92, tx: 0.16, ty: 0.02, tz: 0.02, drag: null, last: performance.now() };
+      G.scenCam = { yaw: 0, pitch: 1.0, dist: 1.92, tx: 0, ty: 0.02, tz: 0, drag: null, last: performance.now() };
       const hostName = cfg.mode === 'host' ? (cfg.myName || '房主') : (cfg.oppName || '房主');
       const guestName = cfg.mode === 'host' ? (cfg.oppName || '挑战者') : (cfg.myName || '挑战者');
       G.scen = newDuelScenarioState(hostName, guestName);
@@ -5323,7 +5461,7 @@
       G.mapView = 'image';
       const mapKey = dynMapKeyFor(G.scen);
       ensureDynMap(mapKey);
-      G.scenCam = { yaw: 0, pitch: 1.0, dist: 1.92, tx: 0.16, ty: 0.02, tz: 0.02, drag: null, last: performance.now() };
+      G.scenCam = { yaw: 0, pitch: 1.0, dist: 1.92, tx: 0, ty: 0.02, tz: 0, drag: null, last: performance.now() };
       G.setScreen('scenario');
     };
     G.startDuel = function (styleA, styleB) { G.loading = null; G.trans = null; G.battle = new Battle(G, { mode: 'ai', styleA: styleA || 'assault', styleB: styleB || 'scheme', oppName: '铁骑都督' }); G.setScreen('battle'); };

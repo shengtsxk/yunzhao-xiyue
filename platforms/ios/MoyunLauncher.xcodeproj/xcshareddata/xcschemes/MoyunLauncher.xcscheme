@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "D3CEDE59D6F31A5A4B6F16F3"
+               BlueprintIdentifier = "ECC871284F02CD40CAB10988"
                BuildableName = "MoyunLauncher.app"
                BlueprintName = "MoyunLauncher"
                ReferencedContainer = "container:MoyunLauncher.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "D3CEDE59D6F31A5A4B6F16F3"
+            BlueprintIdentifier = "ECC871284F02CD40CAB10988"
             BuildableName = "MoyunLauncher.app"
             BlueprintName = "MoyunLauncher"
             ReferencedContainer = "container:MoyunLauncher.xcodeproj">
@@ -53,7 +53,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "D3CEDE59D6F31A5A4B6F16F3"
+            BlueprintIdentifier = "ECC871284F02CD40CAB10988"
             BuildableName = "MoyunLauncher.app"
             BlueprintName = "MoyunLauncher"
             ReferencedContainer = "container:MoyunLauncher.xcodeproj">
@@ -70,7 +70,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "D3CEDE59D6F31A5A4B6F16F3"
+            BlueprintIdentifier = "ECC871284F02CD40CAB10988"
             BuildableName = "MoyunLauncher.app"
             BlueprintName = "MoyunLauncher"
             ReferencedContainer = "container:MoyunLauncher.xcodeproj">
