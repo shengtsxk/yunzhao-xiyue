@@ -537,7 +537,7 @@ test('剧本模式：势力选择、开始游戏、保存/读取/自动存档与
   assert.match(game, /function saveScenarioSlot\(key, S\)/);
   assert.match(game, /function restoreScenarioFromSave\(slot\)/);
   assert.match(game, /function loadScenarioSlot\(G, key\)/);
-  assert.match(game, /function saveAutoScenario\(G, S\)/);
+  assert.match(game, /function saveAutoScenario\(G, S, force\)/);
   assert.match(game, /function findLatestSaveForScenario\(scenId\)/);
   assert.match(game, /function deleteScenarioSlot\(key\)/);
   assert.match(game, /S\.rt\.dayAcc -= RT_DAY_SEC; guard \+= 1;\s+scAdvanceOneDay\(S\);\s+if \(!S\.duel && S\.date && \(S\.date\.d === 1 \|\| S\.date\.d === 11 \|\| S\.date\.d === 21\)\) saveAutoScenario\(G, S\);/);
@@ -550,6 +550,25 @@ test('剧本模式：势力选择、开始游戏、保存/读取/自动存档与
   assert.match(game, /saveAutoScenario\(G, S\);\s+G\.scen = null; G\.modal = null; G\.setScreen\('scenarioSelect'\);/);
   assert.match(game, /G\.scen = newScenarioState\(G\.scenIdx, S\.playerFaction \|\| 'p'\)/);
   assert.match(game, /G\.debug = \{.*saveScenarioSlot, loadScenarioSlot/s);
+});
+
+test('可玩性优化：州域征伐大战、右侧征伐页签、随机事件与战斗后自动存档', () => {
+  assert.match(game, /function strongestOwnRegionId\(S\)/);
+  assert.match(game, /function warSourceId\(S\)/);
+  assert.match(game, /function scRegionWinChance\(S, fromId, toId\)/);
+  assert.match(game, /S\.targetRegion = id; S\.selCity = null; S\.attackTarget = null; S\.tab = 'war';/);
+  assert.match(game, /\['war', '征伐'\]/);
+  assert.match(game, /征 伐 · 州 域 大 战/);
+  assert.match(game, /G\.modal = \{ t: 'attack', from: fromId, to: r\.id, strat: null, page: 0 \}/);
+  assert.match(game, /征伐 \$\{trd\.name\}/);
+  assert.match(game, /G\.modal = \{ t: 'attack', from: fromId, to: S\.targetRegion, strat: null, page: 0 \}/);
+  assert.match(game, /S\.targetRegion = null; S\.attackTarget = null; S\.attackPick = false;/);
+  assert.match(game, /S\.warFrom = toId; S\.selected = toId;/);
+  assert.match(game, /panelOpen: true,/);
+  assert.match(game, /tab: 'war',/);
+  assert.match(game, /if \(!S\.duel && Math\.random\(\) < 0\.34\) \{\s+const ev = pick\(EVENTS\);\s+G\.modal = \{ t: 'event', ev: ev \};/);
+  assert.match(game, /saveAutoScenario\(G, S, true\)/);
+  assert.match(game, /点敌域「征伐」· 点敌城攻城/);
 });
 
 test('独立 GitHub 项目：云昭·曦月热更与发布地址指向 shengtsxk/yunzhao-xiyue', () => {
