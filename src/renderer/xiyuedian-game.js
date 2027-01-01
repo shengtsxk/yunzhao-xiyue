@@ -3810,8 +3810,14 @@
       WARP_ANCHOR_CACHE[group] = pts;
       return pts;
     }
+    function warpGroupFor(mapKey) {
+      if (mapKey === 'suitang') return 'suitang';
+      if (mapKey === 'yuanmingqing') return 'yuanmingqing';
+      if (mapKey === 'zhanguo') return 'zhanguo';
+      return MAP_WARP_GROUP[mapKey] || 'A';
+    }
     function cityMapUV(mapKey, nx, ny) {
-      const pts = warpAnchorsFor(MAP_WARP_GROUP[mapKey] || 'A');
+      const pts = warpAnchorsFor(warpGroupFor(mapKey));
       if (!pts.length) return { u: nx, v: ny };
       let sw = 0; let su = 0; let sv = 0;
       for (let i = 0; i < pts.length; i += 1) {
@@ -3831,6 +3837,144 @@
       CITY_UV_CACHE[ck] = r;
       return r;
     }
+    // ===== 势力疆域填色：按「最近城池归属」把整片华夏陆地染成各势力颜色（Voronoi 水墨晕染） =====
+    // 各底图手动描摹的陆地轮廓（舆图 UV 坐标：大陆 + 海南岛 + 台湾岛），按底图分组共用；边缘留出余量包住全部城池
+    const LAND_UV_BY_GROUP = {
+      A: [
+        [[0.19, 0.20], [0.25, 0.17], [0.33, 0.22], [0.40, 0.26], [0.47, 0.28], [0.53, 0.30], [0.58, 0.27], [0.63, 0.21], [0.68, 0.13], [0.72, 0.075], [0.75, 0.105], [0.79, 0.16], [0.812, 0.225], [0.80, 0.28], [0.78, 0.32], [0.76, 0.35], [0.745, 0.37], [0.73, 0.37], [0.725, 0.38], [0.74, 0.40], [0.77, 0.42], [0.785, 0.43], [0.805, 0.445], [0.812, 0.468], [0.803, 0.485], [0.78, 0.51], [0.80, 0.54], [0.808, 0.58], [0.795, 0.62], [0.78, 0.66], [0.778, 0.71], [0.775, 0.755], [0.748, 0.785], [0.705, 0.80], [0.692, 0.84], [0.682, 0.87], [0.652, 0.876], [0.622, 0.862], [0.60, 0.84], [0.57, 0.86], [0.54, 0.88], [0.50, 0.88], [0.46, 0.86], [0.43, 0.82], [0.40, 0.77], [0.37, 0.73], [0.33, 0.70], [0.28, 0.70], [0.24, 0.68], [0.20, 0.64], [0.16, 0.59], [0.13, 0.52], [0.11, 0.45], [0.10, 0.36], [0.12, 0.30], [0.16, 0.25]],
+        [[0.58, 0.875], [0.605, 0.855], [0.632, 0.862], [0.642, 0.895], [0.64, 0.925], [0.615, 0.945], [0.585, 0.935]],
+        [[0.752, 0.745], [0.79, 0.725], [0.826, 0.752], [0.858, 0.79], [0.852, 0.84], [0.83, 0.875], [0.802, 0.845], [0.772, 0.81]],
+      ],
+      suitang: [
+        [[0.10, 0.33], [0.13, 0.24], [0.20, 0.19], [0.30, 0.12], [0.34, 0.19], [0.42, 0.20], [0.50, 0.24], [0.56, 0.25], [0.62, 0.22], [0.66, 0.18], [0.68, 0.15], [0.705, 0.03], [0.78, 0.05], [0.84, 0.10], [0.86, 0.19], [0.84, 0.28], [0.80, 0.32], [0.79, 0.36], [0.76, 0.37], [0.74, 0.36], [0.735, 0.38], [0.76, 0.41], [0.785, 0.425], [0.808, 0.432], [0.816, 0.455], [0.808, 0.478], [0.79, 0.495], [0.78, 0.53], [0.805, 0.56], [0.812, 0.59], [0.796, 0.618], [0.782, 0.66], [0.772, 0.70], [0.756, 0.735], [0.736, 0.77], [0.72, 0.80], [0.70, 0.85], [0.68, 0.875], [0.65, 0.87], [0.62, 0.84], [0.58, 0.86], [0.54, 0.85], [0.50, 0.83], [0.46, 0.80], [0.43, 0.78], [0.41, 0.72], [0.36, 0.71], [0.31, 0.69], [0.26, 0.70], [0.21, 0.67], [0.17, 0.62], [0.14, 0.55], [0.12, 0.48], [0.10, 0.41], [0.075, 0.36]],
+        [[0.59, 0.88], [0.612, 0.855], [0.635, 0.86], [0.658, 0.905], [0.655, 0.94], [0.63, 0.955], [0.60, 0.94]],
+        [[0.748, 0.722], [0.78, 0.708], [0.812, 0.72], [0.826, 0.755], [0.82, 0.80], [0.798, 0.83], [0.775, 0.80], [0.752, 0.75]],
+      ],
+      zhanguo: [
+        [[0.13, 0.30], [0.16, 0.23], [0.22, 0.18], [0.30, 0.13], [0.36, 0.21], [0.43, 0.25], [0.50, 0.27], [0.56, 0.30], [0.62, 0.24], [0.67, 0.17], [0.71, 0.085], [0.75, 0.10], [0.785, 0.16], [0.80, 0.22], [0.79, 0.29], [0.78, 0.34], [0.755, 0.37], [0.74, 0.39], [0.765, 0.40], [0.795, 0.40], [0.812, 0.422], [0.80, 0.442], [0.79, 0.465], [0.79, 0.50], [0.81, 0.54], [0.816, 0.59], [0.80, 0.625], [0.782, 0.66], [0.76, 0.70], [0.745, 0.73], [0.73, 0.74], [0.71, 0.79], [0.69, 0.84], [0.665, 0.865], [0.64, 0.87], [0.60, 0.84], [0.56, 0.86], [0.52, 0.87], [0.48, 0.84], [0.44, 0.80], [0.40, 0.76], [0.37, 0.72], [0.32, 0.70], [0.27, 0.69], [0.22, 0.66], [0.17, 0.60], [0.14, 0.52], [0.11, 0.45], [0.09, 0.39], [0.11, 0.34]],
+        [[0.585, 0.86], [0.605, 0.852], [0.628, 0.86], [0.648, 0.905], [0.64, 0.935], [0.615, 0.95], [0.585, 0.92]],
+        [[0.738, 0.72], [0.78, 0.705], [0.812, 0.725], [0.82, 0.755], [0.805, 0.785], [0.782, 0.80], [0.755, 0.77], [0.738, 0.745]],
+      ],
+      yuanmingqing: [
+        [[0.11, 0.30], [0.15, 0.22], [0.24, 0.17], [0.32, 0.13], [0.42, 0.17], [0.48, 0.22], [0.55, 0.25], [0.62, 0.24], [0.68, 0.19], [0.73, 0.10], [0.758, 0.095], [0.798, 0.10], [0.825, 0.17], [0.835, 0.235], [0.82, 0.27], [0.80, 0.31], [0.78, 0.35], [0.765, 0.37], [0.75, 0.39], [0.77, 0.405], [0.79, 0.415], [0.814, 0.428], [0.812, 0.452], [0.80, 0.475], [0.80, 0.52], [0.826, 0.575], [0.813, 0.605], [0.80, 0.63], [0.785, 0.665], [0.776, 0.70], [0.77, 0.735], [0.75, 0.755], [0.73, 0.78], [0.71, 0.82], [0.69, 0.855], [0.66, 0.87], [0.62, 0.85], [0.58, 0.86], [0.53, 0.87], [0.49, 0.84], [0.45, 0.80], [0.41, 0.75], [0.37, 0.71], [0.32, 0.69], [0.27, 0.69], [0.22, 0.67], [0.17, 0.62], [0.14, 0.55], [0.11, 0.47], [0.09, 0.39], [0.095, 0.34]],
+        [[0.605, 0.865], [0.635, 0.855], [0.662, 0.90], [0.665, 0.945], [0.64, 0.97], [0.608, 0.95], [0.60, 0.90]],
+        [[0.745, 0.74], [0.775, 0.712], [0.815, 0.725], [0.838, 0.775], [0.835, 0.82], [0.815, 0.85], [0.79, 0.815], [0.758, 0.78]],
+      ],
+    };
+    const TERR_W = 320; const TERR_H = 180;
+    const LAND_UV_CACHE = {}; const TERRITORY_GEO = {}; const TERRITORY_CACHE = {};
+    function landPolygonsUV(key) {
+      if (LAND_UV_CACHE[key]) return LAND_UV_CACHE[key];
+      const grp = warpGroupFor(key);
+      const polys = LAND_UV_BY_GROUP[grp] || LAND_UV_BY_GROUP.A;
+      LAND_UV_CACHE[key] = polys; return polys;
+    }
+    function pointInPoly(u, v, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+        const xi = poly[i][0]; const yi = poly[i][1]; const xj = poly[j][0]; const yj = poly[j][1];
+        if (((yi > v) !== (yj > v)) && (u < (xj - xi) * (v - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+    function territoryGeo(key) {
+      if (TERRITORY_GEO[key]) return TERRITORY_GEO[key];
+      const polys = landPolygonsUV(key);
+      const uvs = new Array(CITIES.length);
+      for (let i = 0; i < CITIES.length; i += 1) uvs[i] = cityMapUVFor(key, i);
+      const cell = new Int16Array(TERR_W * TERR_H);
+      for (let y = 0; y < TERR_H; y += 1) {
+        const v = (y + 0.5) / TERR_H;
+        for (let x = 0; x < TERR_W; x += 1) {
+          const u = (x + 0.5) / TERR_W;
+          let land = false;
+          for (let p = 0; p < polys.length; p += 1) { if (pointInPoly(u, v, polys[p])) { land = true; break; } }
+          let best = -1;
+          if (land) {
+            let bd = 1e9;
+            for (let i = 0; i < CITIES.length; i += 1) {
+              const dx = uvs[i].u - u; const dy = uvs[i].v - v; const d2 = dx * dx + dy * dy;
+              if (d2 < bd) { bd = d2; best = i; }
+            }
+          }
+          cell[y * TERR_W + x] = best;
+        }
+      }
+      TERRITORY_GEO[key] = { cell, uvs };
+      return TERRITORY_GEO[key];
+    }
+    function territoryOwnerSig(S) {
+      let h = 5381; let n = 0;
+      for (let i = 0; i < CITIES.length; i += 1) {
+        const o = scCityOwner(S, i);
+        if (o) { for (let k = 0; k < o.length; k += 1) h = ((h * 33) ^ o.charCodeAt(k)) >>> 0; }
+        h = (h * 33) >>> 0; n += 1;
+      }
+      return h + ':' + n + ':' + (S.duel ? 'd' : (S.def ? S.def.id : ''));
+    }
+    function hexToRgbArr(h) {
+      const v = String(h || '#888888').replace('#', '');
+      const q = v.length === 3 ? v.split('').map((c) => c + c).join('') : v;
+      return [parseInt(q.slice(0, 2), 16) || 0, parseInt(q.slice(2, 4), 16) || 0, parseInt(q.slice(4, 6), 16) || 0];
+    }
+    function territoryCanvasFor(S, key) {
+      const geo = territoryGeo(key);
+      const sig = territoryOwnerSig(S);
+      let rec = TERRITORY_CACHE[key];
+      if (rec && rec.sig === sig && rec.canvas) return rec.canvas;
+      const off = (rec && rec.canvas) || document.createElement('canvas');
+      if (off.width !== TERR_W || off.height !== TERR_H) { off.width = TERR_W; off.height = TERR_H; }
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(TERR_W, TERR_H);
+      const data = img.data;
+      const owners = new Array(TERR_W * TERR_H);
+      const cityOwners = new Array(CITIES.length);
+      for (let i = 0; i < CITIES.length; i += 1) cityOwners[i] = scCityOwner(S, i);
+      const colCache = {};
+      const colorOf = (own) => {
+        if (!colCache[own]) colCache[own] = hexToRgbArr(scOwnerColor(own));
+        return colCache[own];
+      };
+      const cell = geo.cell;
+      for (let p = 0; p < TERR_W * TERR_H; p += 1) {
+        const ci = cell[p]; if (ci < 0) { owners[p] = null; continue; }
+        const own = cityOwners[ci]; owners[p] = own;
+        const col = colorOf(own);
+        const q = p * 4;
+        data[q] = col[0]; data[q + 1] = col[1]; data[q + 2] = col[2]; data[q + 3] = 88;
+      }
+      // 势力交界：加深描边，像舆图上以水墨晕染划分疆界
+      for (let y = 0; y < TERR_H; y += 1) {
+        for (let x = 0; x < TERR_W; x += 1) {
+          const p = y * TERR_W + x; const ci = cell[p]; if (ci < 0) continue;
+          const own = owners[p]; let edge = false;
+          if (x + 1 < TERR_W && cell[p + 1] >= 0 && owners[p + 1] !== own) edge = true;
+          else if (x > 0 && cell[p - 1] >= 0 && owners[p - 1] !== own) edge = true;
+          else if (y + 1 < TERR_H && cell[p + TERR_W] >= 0 && owners[p + TERR_W] !== own) edge = true;
+          else if (y > 0 && cell[p - TERR_W] >= 0 && owners[p - TERR_W] !== own) edge = true;
+          if (edge) {
+            const col = colorOf(own); const q = p * 4;
+            data[q] = Math.round(col[0] * 0.55); data[q + 1] = Math.round(col[1] * 0.55); data[q + 2] = Math.round(col[2] * 0.55); data[q + 3] = 182;
+          }
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      TERRITORY_CACHE[key] = { sig, canvas: off };
+      return off;
+    }
+    function drawTerritoryWash(S, key, iw, ih) {
+      try {
+        const cv = territoryCanvasFor(S, key);
+        if (!cv) return;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        try { ctx.imageSmoothingQuality = 'high'; } catch (_) {}
+        ctx.globalAlpha = 0.95;
+        ctx.drawImage(cv, 0, 0, iw, ih);
+        ctx.restore();
+      } catch (_) { /* ignore territory failure */ }
+    }
+
     function drawDynastyMapBase(t, S) {
       const cam = G.scenCam; const zk = 1.92 / cam.dist || 1;
       const key = dynMapKeyFor(S); const img = ensureDynMap(key);
@@ -3863,6 +4007,8 @@
         try { ctx.imageSmoothingQuality = 'high'; } catch (_) {}
         ctx.transform((p1.x - p0.x) / iw, (p1.y - p0.y) / iw, (p3.x - p0.x) / ih, (p3.y - p0.y) / ih, p0.x, p0.y);
         ctx.drawImage(img, 0, 0, iw, ih);
+        // 各势力疆域水彩填色（按城池归属实时更新，叠在舆图之上、城标之下）
+        drawTerritoryWash(S, key, iw, ih);
         // 借用邻代图卷时，以题签覆盖原图朝代名（夏/商/周/五代），避免图文不符
         const patchLabel = ({ xia: '夏', shang: '商', zhou: '周', wudai: '五代' })[S.def.id];
         const pr = key === 'chunqiu' ? { x: 0.026, y: 0.044, w: 0.178, h: 0.2 } : (key === 'song' ? { x: 0.03, y: 0.048, w: 0.148, h: 0.21 } : null);
@@ -3895,7 +4041,7 @@
         ctx.fillStyle = bgl; ctx.fillRect(MAP_FIT.x, MAP_FIT.y, MAP_FIT.w, MAP_FIT.h);
         txt(ctx, '朝代舆图载入中…', W / 2, H / 2, { size: 18, align: 'center', color: C.ink2 });
       }
-      // 疆域归属交由城池颜色表达；不再叠加生硬的区域折线框，舆图更干净
+      // 疆域已以水墨晕染铺底；不再叠加生硬的区域折线框，舆图更干净
       ctx.restore(); // end map viewport clip
 
       // 国风画框：只描边不盖图，双层描金边 + 四角回纹
@@ -4211,6 +4357,7 @@
     }
     function scOwnerColor(owner) {
       if (owner === 'p') return '#c9382d';
+      if (owner === 'q') return '#2f7d5c';
       if (!owner || owner === 'neutral') return '#8d7c5f';
       const pal = ['#2f6aa0', '#3f7d5c', '#7a4fa0', '#b06a2c', '#2b7f8a', '#8a5a3a', '#4b5aa0'];
       let h = 0; for (let i = 0; i < owner.length; i += 1) h = (h * 31 + owner.charCodeAt(i)) >>> 0;
@@ -4567,21 +4714,22 @@
       });
 
       // 左侧留白：图例小笺（都城 / 我军 / 其他势力）
-      rr(ctx, 14, 140, 138, 92, 10); ctx.fillStyle = 'rgba(252,247,236,.86)'; ctx.fill();
+      rr(ctx, 14, 138, 138, 104, 10); ctx.fillStyle = 'rgba(252,247,236,.86)'; ctx.fill();
       ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(176,138,62,.45)'; ctx.stroke();
-      txt(ctx, '图 例', 83, 157, { size: 11, align: 'center', weight: 700, color: C.ink });
-      ctx.beginPath(); ctx.moveTo(28, 165); ctx.lineTo(138, 165); ctx.strokeStyle = 'rgba(176,138,62,.35)'; ctx.stroke();
+      txt(ctx, '图 例', 83, 154, { size: 11, align: 'center', weight: 700, color: C.ink });
+      ctx.beginPath(); ctx.moveTo(28, 162); ctx.lineTo(138, 162); ctx.strokeStyle = 'rgba(176,138,62,.35)'; ctx.stroke();
       // 都城：金环
-      ctx.beginPath(); ctx.arc(35, 180, 6, 0, Math.PI * 2); ctx.fillStyle = '#f2cf78'; ctx.fill();
+      ctx.beginPath(); ctx.arc(35, 175, 6, 0, Math.PI * 2); ctx.fillStyle = '#f2cf78'; ctx.fill();
       ctx.lineWidth = 1.6; ctx.strokeStyle = '#9a6b1e'; ctx.stroke();
-      txt(ctx, '都城（金环题签）', 48, 180, { size: 9.8, color: C.ink2 });
+      txt(ctx, '都城（金环题签）', 48, 175, { size: 9.8, color: C.ink2 });
       // 我军
-      rr(ctx, 29, 193, 12, 10, 2); ctx.fillStyle = C.red; ctx.fill();
-      txt(ctx, '我军（朱红）', 48, 198, { size: 9.8, color: C.ink2 });
+      rr(ctx, 29, 187, 12, 10, 2); ctx.fillStyle = C.red; ctx.fill();
+      txt(ctx, '我军（朱红）', 48, 192, { size: 9.8, color: C.ink2 });
       // 其他势力
-      rr(ctx, 29, 208, 12, 10, 2); ctx.fillStyle = '#3f7d5c'; ctx.fill();
-      rr(ctx, 35, 211, 12, 10, 2); ctx.fillStyle = '#5a6f9a'; ctx.strokeStyle = '#f4e9d2'; ctx.lineWidth = 1; ctx.stroke();
-      txt(ctx, '其他势力/中立', 48, 216, { size: 9.8, color: C.ink2 });
+      rr(ctx, 29, 202, 12, 10, 2); ctx.fillStyle = '#3f7d5c'; ctx.fill();
+      rr(ctx, 35, 205, 12, 10, 2); ctx.fillStyle = '#5a6f9a'; ctx.strokeStyle = '#f4e9d2'; ctx.lineWidth = 1; ctx.stroke();
+      txt(ctx, '其他势力/中立', 48, 210, { size: 9.8, color: C.ink2 });
+      txt(ctx, '城池与所辖疆域同色', 83, 229, { size: 9.2, align: 'center', color: C.faint });
 
       // 操作提示（左侧留白处小笺，不遮地图）
       rr(ctx, 14, 566, 138, 54, 10); ctx.fillStyle = 'rgba(252,247,236,.78)'; ctx.fill();
@@ -5573,7 +5721,7 @@
     G.leaveBattle = G.leaveDuel;
 
     // 测试/调试入口
-    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS };
+    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS };
     // 兼容热更新/外部调试
     G.openScenario = function (i) {
       G.loading = null; G.trans = null;

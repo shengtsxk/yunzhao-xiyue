@@ -366,6 +366,21 @@ test('百策合一：全部政策合并为一册清单，类别色签区分、�
   assert.doesNotMatch(game, /百策已按「政治 · 经济 · 文化/);
 });
 
+test('势力疆域填色：按最近城池归属给整片陆地染上各势力颜色，动态更新并描边', () => {
+  assert.match(game, /const LAND_UV_BY_GROUP = \{/);
+  for (const g of ['A:', 'suitang:', 'zhanguo:', 'yuanmingqing:']) assert.ok(game.includes(g), `land polygon group ${g}`);
+  assert.match(game, /function warpGroupFor\(mapKey\)/);
+  assert.match(game, /function territoryGeo\(key\)/);
+  assert.match(game, /function territoryOwnerSig\(S\)/);
+  assert.match(game, /function territoryCanvasFor\(S, key\)/);
+  assert.match(game, /function drawTerritoryWash\(S, key, iw, ih\)/);
+  assert.match(game, /drawTerritoryWash\(S, key, iw, ih\);/);
+  assert.match(game, /data\[q \+ 3\] = 88;/);
+  assert.match(game, /data\[q \+ 3\] = 182;/);
+  assert.match(game, /if \(owner === 'q'\) return '#2f7d5c';/);
+  assert.match(game, /城池与所辖疆域同色/);
+});
+
 test('大征兵：每次征兵按兵源与国库一次征召大量兵员', () => {
   assert.match(game, /function scRecruitPlan\(S\)/);
   assert.match(game, /const afford = Math\.max\(0, Math\.floor\(Math\.min\(S\.gold \/ 3\.2, S\.food \/ 2\.2\)\)\)/);
