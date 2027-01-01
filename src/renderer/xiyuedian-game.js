@@ -2447,6 +2447,7 @@
       S.food += gain; S.morale = clamp(S.morale + 2, 0, 100);
       scLog(S, `劝课农桑，粮草 +${gain}，民心 +2`);
       G.toast(`劝农：粮草 +${gain}，民心 +2`);
+      if (G.playSfx) G.playSfx('heal');
     } else if (type === 'trade') {
       if (!scSpendAP(G, 1)) return;
       const gain = Math.round((90 + 18 * scOwnCount(S) + scTaxIncome(S)) * (1 + S.mod.trade) + S.tech * 1.5);
@@ -2454,6 +2455,7 @@
       if (Math.random() < 0.3) { S.goldOZ += 1; }
       scLog(S, `兴商通市，白银 +${gain}`);
       G.toast(`兴商：白银 +${gain} 两`);
+      if (G.playSfx) G.playSfx('select');
       scFxBurst(G, C.gold);
     } else if (type === 'recruit') {
       const plan = scRecruitPlan(S);
@@ -2470,6 +2472,7 @@
       } else if (rid) scFeedCities(S, rid, add * 2);
       scLog(S, `大征兵${rid ? '于' + REGION_BY_ID[rid].name : ''}：兵力 +${add}（耗银 ${costG} 两、粮草 ${costF}），民心 -2`);
       G.toast(`大征兵：${rid ? REGION_BY_ID[rid].name + ' ' : ''}兵力 +${add}（耗银 ${costG} 两 · 粮草 ${costF}）`);
+      if (G.playSfx) G.playSfx('recruit');
     } else if (type === 'soothe') {
       if (!scSpendAP(G, 1)) return;
       S.morale = clamp(S.morale + 6, 0, 100); S.attraction = clamp(S.attraction + 2, 0, 100); S.influence = clamp(S.influence + 2, 0, 100);
@@ -2478,6 +2481,7 @@
       if (rid) S.regions[rid].unrest = clamp(S.regions[rid].unrest - 24, 0, 100);
       scLog(S, `安抚百姓，民心 +6，所选地域民变 -24`);
       G.toast('安抚：民心 +6，民变大减');
+      if (G.playSfx) G.playSfx('heal');
     } else if (type === 'policy') {
       G.modal = { t: 'policy', page: 0 };
     } else if (type === 'diplo') {
@@ -2583,11 +2587,13 @@
       scLog(S, `出兵${toName}大捷！克复${toName}，兵法判定【${st ? st.name : '正兵'}】，驻军 ${att}`);
       G.modal = { t: 'info', title: `克复 ${toName}`, desc: `自${fromName}出兵 ${res.attTroops}，阵亡 ${res.attLoss}。\n${toName}重归版图，留驻 ${att} 人。` };
       G.openStrat({ name: st ? st.name : '正兵决胜', sub: st ? ('三十六计 · ' + st.groupName) : '堂堂之阵 · 正正之旗', desc: st ? st.desc : '以正合、以势胜，王师所至，望风披靡。', win: true });
+      if (G.playSfx) G.playSfx('capture');
       scFxBurst(G, C.red2);
     } else {
       scLog(S, `出兵${toName}失利，折损 ${res.attLoss}，敌军亦受挫`);
       const regF = S.regions[fromId]; regF.unrest = clamp(regF.unrest + 5, 0, 100);
       G.modal = { t: 'info', title: `${toName}之战失利`, desc: `自${fromName}出兵 ${res.attTroops}，折损 ${res.attLoss}。\n${toName}守军受损但城池未下，宜整军再战。` };
+      if (G.playSfx) G.playSfx('lost');
     }
     if (!S.finished) scCheck(G);
     duelAfter(G);
@@ -2832,6 +2838,7 @@
     S.apMax = 4 + S.mod.apMax; S.ap = Math.min(S.ap, S.apMax);
     scLog(S, `颁行【${p.name}】：${p.desc}`);
     G.toast(`已颁行【${p.name}】`);
+    if (G.playSfx) G.playSfx('policy');
     scFxBurst(G, C.jade);
     G.modal = null;
     scCheck(G);
@@ -3449,11 +3456,70 @@
       destroy() { G.alive = false; try { audioStop(); } catch (_) {} lobbyCleanup(true); cancelAnimationFrame(G._raf); try { ro.disconnect(); } catch (_) {} root.remove(); if (window.__caGame === G) window.__caGame = null; },
     };
 
-    // ---------- 国风音频：WebAudio 合成背景乐 + 操作/战事音效 ----------
-    const AU = {
-      ctx: null, master: null, timer: 0, step: 0,
-      on: (function () { try { return localStorage.getItem('moyun.ca.audio') !== 'off'; } catch (_) { return true; } })(),
-    };
+    // ---------- 国风音频 v2：多曲目 WebAudio 合成配乐 + 丰富战事/操作音效 ----------
+    const AUDIO_CFG_KEY = 'moyun.ca.audioCfg.v2';
+    const AU = (function () {
+      let cfg = {};
+      try { cfg = JSON.parse(localStorage.getItem(AUDIO_CFG_KEY) || '{}') || {}; } catch (_) { cfg = {}; }
+      let on = true;
+      try { on = localStorage.getItem('moyun.ca.audio') !== 'off'; } catch (_) { /* ignore */ }
+      return {
+        ctx: null, master: null, bgmGain: null, sfxGain: null, timer: 0,
+        on: cfg.on != null ? Boolean(cfg.on) : on,
+        bgmOn: cfg.bgmOn !== false, sfxOn: cfg.sfxOn !== false,
+        bgmVol: clamp(Number(cfg.bgmVol != null ? cfg.bgmVol : 0.55), 0, 1),
+        sfxVol: clamp(Number(cfg.sfxVol != null ? cfg.sfxVol : 0.78), 0, 1),
+        trackPref: typeof cfg.track === 'string' ? cfg.track : 'auto',
+        auto: cfg.auto !== false,
+        curTrack: '', step: 0, nextT: 0, evIdx: 0, beatCnt: 0, lastCtxKey: '', noiseBuf: null,
+      };
+    })();
+    function audioSaveCfg() {
+      try {
+        localStorage.setItem('moyun.ca.audioCfg.v2', JSON.stringify({
+          on: AU.on, bgmOn: AU.bgmOn, sfxOn: AU.sfxOn, bgmVol: AU.bgmVol, sfxVol: AU.sfxVol,
+          track: AU.trackPref, auto: AU.auto,
+        }));
+        localStorage.setItem('moyun.ca.audio', AU.on ? 'on' : 'off');
+      } catch (_) { /* ignore */ }
+    }
+    const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33];
+    const AUDIO_TRACKS = [
+      { id: 'changan', name: '盛世·长安', desc: '古筝轮指 · 玉笛清音', tempo: 88, root: 62, lead: 'pluck', pad: 'flute', perc: 'wood',
+        melody: [5,1,7,1,6,1,5,1, 4,1,5,1,3,2, 2,1,4,1,5,1,6,1, 5,2,0,1,3,1, 5,1,6,1,7,1,8,1, 9,2,8,1,6,1, 7,1,6,1,5,1,4,1, 5,3,0,1] },
+      { id: 'guanshan', name: '关山·明月', desc: '七弦古琴 · 空山编钟', tempo: 58, root: 57, lead: 'guqin', pad: 'chime', perc: 'none',
+        melody: [5,2,6,1,5,1, 3,2,2,1,3,1, 5,1,7,1,8,2, 7,1,6,1,5,3, 10,2,8,1,7,1, 6,2,5,1,6,1, 4,2,3,1,4,1, 5,4,0,2] },
+      { id: 'jinge', name: '金戈·铁马', desc: '战鼓铮鸣 · 号角低回', tempo: 106, root: 50, lead: 'brass', pad: 'pluck', perc: 'drum',
+        melody: [5,1,5,1,7,1,5,1, 8,1,7,1,6,1,5,1, 3,1,5,1,6,1,7,1, 8,2,7,1,6,1, 5,1,8,1,7,1,6,1, 5,1,3,1,5,2, 6,1,7,1,8,1,9,1, 8,3,0,1] },
+      { id: 'jiangnan', name: '江南·烟雨', desc: '竹笛婉转 · 琵琶轻拢', tempo: 76, root: 60, lead: 'flute', pad: 'pluck', perc: 'wood',
+        melody: [5,1,6,1,7,1,8,1, 9,2,8,1,6,1, 7,1,6,1,5,1,6,1, 5,3,0,1, 4,1,5,1,6,1,7,1, 8,2,7,1,5,1, 6,1,5,1,4,1,3,1, 5,3,0,1] },
+      { id: 'yanyue', name: '宫廷·宴乐', desc: '编钟雅乐 · 笙歌和鸣', tempo: 94, root: 55, lead: 'chime', pad: 'pluck', perc: 'drum',
+        melody: [5,1,8,1,9,1,8,1, 7,1,6,1,5,1,6,1, 7,2,8,1,7,1, 5,2,3,2, 4,1,5,1,6,1,7,1, 8,1,9,1,10,1,9,1, 8,2,6,2, 5,3,0,1] },
+    ];
+    function audioCtxKey() {
+      if (G.screen === 'menu' || G.screen === 'loading') return 'menu';
+      if (G.screen === 'scenarioSelect') return 'select';
+      if (G.screen === 'duelLobby') return 'duelLobby';
+      if (G.screen === 'duel') return 'duel';
+      if (G.screen === 'scenario' && G.scen) {
+        const S = G.scen;
+        const war = Object.keys(S.relations || {}).some((f) => S.relations[f].status === 'war');
+        return war ? 'scenarioWar' : 'scenarioPeace';
+      }
+      return 'menu';
+    }
+    function audioDesiredTrack() {
+      if (!AU.auto && AU.trackPref !== 'auto' && AUDIO_TRACKS.some((t) => t.id === AU.trackPref)) return AU.trackPref;
+      const k = audioCtxKey();
+      if (k === 'scenarioWar' || k === 'duel') return 'jinge';
+      if (k === 'select') return 'yanyue';
+      if (k === 'scenarioPeace') {
+        const S = G.scen;
+        return S && (S.def && S.def.id === 'tang') ? 'changan' : 'guanshan';
+      }
+      if (k === 'duelLobby') return 'changan';
+      return 'changan';
+    }
     function audioEnsure() {
       if (AU.ctx) { try { if (AU.ctx.state === 'suspended') AU.ctx.resume(); } catch (_) {} return AU.ctx; }
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -3461,57 +3527,207 @@
       try {
         AU.ctx = new AC();
         AU.master = AU.ctx.createGain();
-        AU.master.gain.value = AU.on ? 0.16 : 0;
         AU.master.connect(AU.ctx.destination);
+        AU.bgmGain = AU.ctx.createGain(); AU.bgmGain.connect(AU.master);
+        AU.sfxGain = AU.ctx.createGain(); AU.sfxGain.connect(AU.master);
+        // 白噪声缓冲（战鼓 / 刀兵 / 噪声音头）
+        const len = Math.floor(AU.ctx.sampleRate * 0.6);
+        AU.noiseBuf = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate);
+        const d = AU.noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i += 1) d[i] = Math.random() * 2 - 1;
+        audioApplyGain();
+        AU.nextT = AU.ctx.currentTime + 0.08;
       } catch (_) { AU.ctx = null; }
       return AU.ctx;
     }
-    function audioTone(freq, dur, vol, type, delay) {
-      if (!AU.on) return;
-      const c = audioEnsure(); if (!c || !AU.master) return;
+    function audioApplyGain() {
+      if (!AU.ctx || !AU.master) return;
       try {
-        const t = c.currentTime + (delay || 0);
-        const o = c.createOscillator(); const g = c.createGain();
-        o.type = type || 'sine'; o.frequency.value = freq;
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol || 0.05), t + 0.025);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(g); g.connect(AU.master);
-        o.start(t); o.stop(t + dur + 0.06);
+        const t = AU.ctx.currentTime;
+        AU.master.gain.setTargetAtTime(AU.on ? 0.9 : 0, t, 0.04);
+        if (AU.bgmGain) AU.bgmGain.gain.setTargetAtTime((AU.on && AU.bgmOn) ? AU.bgmVol * 0.32 : 0, t, 0.06);
+        if (AU.sfxGain) AU.sfxGain.gain.setTargetAtTime((AU.on && AU.sfxOn) ? AU.sfxVol * 0.9 : 0, t, 0.03);
       } catch (_) { /* ignore */ }
     }
-    function audioSfx(kind) {
-      if (!AU.on) return;
-      if (kind === 'click') audioTone(560, 0.07, 0.035, 'sine');
-      else if (kind === 'select') audioTone(700, 0.1, 0.045, 'triangle');
-      else if (kind === 'build') { audioTone(330, 0.12, 0.05, 'triangle'); audioTone(495, 0.16, 0.04, 'sine', 0.07); }
-      else if (kind === 'attack') { audioTone(170, 0.22, 0.075, 'sawtooth'); audioTone(95, 0.32, 0.06, 'square', 0.05); }
-      else if (kind === 'turn') { audioTone(440, 0.16, 0.045, 'sine'); audioTone(587, 0.22, 0.045, 'sine', 0.12); }
-      else if (kind === 'win') { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => audioTone(f, 0.55, 0.06, 'triangle', i * 0.13)); }
-      else if (kind === 'lose') { [392, 329.63, 261.63].forEach((f, i) => audioTone(f, 0.55, 0.05, 'sine', i * 0.16)); }
+    function audioNoise(dest, when, dur, vol, filterFreq, q) {
+      const c = AU.ctx; if (!c || !AU.noiseBuf) return;
+      try {
+        const src = c.createBufferSource(); src.buffer = AU.noiseBuf;
+        const flt = c.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = filterFreq || 1200; flt.Q.value = q || 0.8;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, when);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0003, vol || 0.08), when + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+        src.connect(flt); flt.connect(g); g.connect(dest);
+        src.start(when, Math.random() * 0.25, dur + 0.05);
+      } catch (_) { /* ignore */ }
     }
-    const BGM_SCALE = [0, 2, 3, 5, 7, 10, 12, 10, 7, 5, 3, 2, 0, 3, 7, 10, 12, 15, 12, 10, 7, 5, 3, 0];
-    function audioBgmTick() {
-      if (!AU.on || !AU.ctx) return;
-      if (!['menu', 'scenarioSelect', 'scenario', 'duelLobby'].includes(G.screen)) return;
+    function audioOsc(dest, when, freq, dur, vol, type, pitchEnd, attack, release) {
+      const c = AU.ctx; if (!c) return;
+      try {
+        const o = c.createOscillator(); const g = c.createGain();
+        o.type = type || 'sine'; o.frequency.setValueAtTime(freq, when);
+        if (pitchEnd) o.frequency.exponentialRampToValueAtTime(Math.max(18, pitchEnd), when + dur);
+        const atk = Math.max(0.002, attack || 0.012);
+        g.gain.setValueAtTime(0.0001, when);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0004, vol || 0.05), when + atk);
+        g.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(atk + 0.03, dur + (release || 0)));
+        o.connect(g); g.connect(dest);
+        o.start(when); o.stop(when + Math.max(atk + 0.05, dur + (release || 0.04)) + 0.05);
+      } catch (_) { /* ignore */ }
+    }
+    function audioLead(dest, when, freq, dur, vol, inst) {
+      const c = AU.ctx; if (!c) return;
+      if (inst === 'flute') {
+        try {
+          const o = c.createOscillator(); const o2 = c.createOscillator(); const g = c.createGain(); const lfo = c.createOscillator(); const lg = c.createGain();
+          o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = freq; o2.frequency.value = freq * 2.003;
+          lfo.frequency.value = 5.1; lg.gain.value = freq * 0.008; lfo.connect(lg); lg.connect(o.frequency);
+          const g2 = c.createGain(); g2.gain.value = 0.16;
+          const atk = Math.min(0.09, dur * 0.25);
+          g.gain.setValueAtTime(0.0001, when);
+          g.gain.exponentialRampToValueAtTime(Math.max(0.001, vol), when + atk);
+          g.gain.setValueAtTime(Math.max(0.001, vol * 0.86), when + Math.max(atk, dur * 0.7));
+          g.gain.exponentialRampToValueAtTime(0.0001, when + dur + 0.16);
+          o.connect(g); o2.connect(g2); g2.connect(g); g.connect(dest);
+          o.start(when); o2.start(when); lfo.start(when); o.stop(when + dur + 0.22); o2.stop(when + dur + 0.22); lfo.stop(when + dur + 0.22);
+        } catch (_) { /* ignore */ }
+      } else if (inst === 'guqin') {
+        audioOsc(dest, when, freq, Math.max(0.8, dur), vol * 0.62, 'triangle', freq * 0.994, 0.006, 0.5);
+        audioOsc(dest, when, freq * 2.002, Math.max(0.5, dur * 0.75), vol * 0.22, 'sine', null, 0.008, 0.3);
+      } else if (inst === 'chime') {
+        audioOsc(dest, when, freq, Math.max(1.1, dur), vol * 0.48, 'sine', null, 0.004, 0.6);
+        audioOsc(dest, when, freq * 2.76, Math.max(0.6, dur * 0.6), vol * 0.16, 'sine', null, 0.004, 0.4);
+      } else if (inst === 'brass') {
+        audioOsc(dest, when, freq, dur, vol * 0.42, 'sawtooth', null, 0.04, 0.06);
+        audioOsc(dest, when, freq * 1.004, dur, vol * 0.22, 'square', null, 0.05, 0.05);
+      } else {
+        // 古筝 / 琵琶：拨弦泛音 + 指甲噪声
+        audioOsc(dest, when, freq, Math.max(0.34, dur), vol * 0.55, 'triangle', null, 0.006, 0.12);
+        audioOsc(dest, when, freq * 2, Math.max(0.22, dur * 0.55), vol * 0.2, 'sine', null, 0.005, 0.08);
+        audioNoise(dest, when, 0.03, vol * 0.34, 3200, 1.2);
+      }
+    }
+    function audioDrum(dest, when, vol, freq) {
+      audioOsc(dest, when, freq || 70, 0.26, vol, 'sine', 38, 0.004, 0.2);
+      audioNoise(dest, when, 0.14, vol * 0.5, 380, 0.8);
+    }
+    function audioTrackTick() {
+      const c = AU.ctx; if (!c || !AU.on || !AU.bgmOn) return;
+      if (!['menu', 'scenarioSelect', 'scenario', 'duelLobby', 'duel'].includes(G.screen)) return;
       if (G.loading || G.trans) return;
-      const base = 261.63;
-      const step = AU.step % BGM_SCALE.length;
-      const freq = base * Math.pow(2, BGM_SCALE[step] / 12);
-      audioTone(freq, 1.9, 0.045, 'sine');
-      if (step % 4 === 0) audioTone(freq / 2, 2.5, 0.03, 'triangle');
-      if (step % 8 === 0) audioTone(freq * 1.5, 1.4, 0.025, 'sine', 0.22);
-      AU.step += 1;
+      const want = audioDesiredTrack();
+      if (want !== AU.curTrack) {
+        AU.curTrack = want; AU.evIdx = 0; AU.beatCnt = 0; AU.step = 0;
+        AU.nextT = Math.max(c.currentTime + 0.12, AU.nextT || 0);
+      }
+      const tr = AUDIO_TRACKS.find((t) => t.id === AU.curTrack) || AUDIO_TRACKS[0];
+      const beatSec = 60 / tr.tempo;
+      if (!AU.nextT || AU.nextT < c.currentTime - 0.5) AU.nextT = c.currentTime + 0.08;
+      while (AU.nextT < c.currentTime + 0.55) {
+        const mel = tr.melody; const ev = mel[(AU.evIdx * 2) % mel.length]; const degIdx = ev[0]; const beats = ev[1] || 1;
+        const when = AU.nextT; const dur = Math.max(0.12, beats * beatSec);
+        const idx = clamp(degIdx, 0, PENTA.length - 1);
+        const freq = tr.root * Math.pow(2, PENTA[idx] / 12);
+        if (degIdx !== null && beats > 0) {
+          audioLead(AU.bgmGain, when, freq, dur, 0.24, tr.lead);
+          if (degIdx >= 5 && tr.id !== 'jinge') audioOsc(AU.bgmGain, when + 0.012, freq / 2, dur, 0.06, 'sine', null, 0.02, 0.1);
+        }
+        // 伴奏：每拍轻拨根音/五度，按拍位轮转
+        const bt = AU.beatCnt;
+        const bassRoot = tr.root / 2;
+        if (bt % 2 === 0) {
+          audioLead(AU.bgmGain, when, bassRoot * (bt % 4 === 0 ? 1 : 1.5), beatSec * 0.9, 0.11, tr.pad === 'flute' ? 'pluck' : tr.pad);
+        } else if (bt % 4 === 1 && tr.id !== 'guanshan') {
+          audioLead(AU.bgmGain, when, bassRoot * 2 * Math.pow(2, 7 / 12), beatSec * 0.6, 0.065, 'pluck');
+        }
+        if (tr.perc === 'drum') {
+          if (bt % 4 === 0) audioDrum(AU.bgmGain, when, 0.32, 72);
+          if (bt % 4 === 2) audioDrum(AU.bgmGain, when, 0.16, 92);
+          if (bt % 8 === 7) audioDrum(AU.bgmGain, when, 0.1, 120);
+        } else if (tr.perc === 'wood') {
+          if (bt % 2 === 0) audioOsc(AU.bgmGain, when, 880, 0.045, 0.07, 'triangle', null, 0.003, 0.02);
+          if (bt % 4 === 3) audioOsc(AU.bgmGain, when, 660, 0.04, 0.045, 'sine', null, 0.003, 0.02);
+        } else if (tr.perc === 'chime' && bt % 8 === 0) {
+          audioOsc(AU.bgmGain, when, tr.root * 2, 1.4, 0.07, 'sine', null, 0.01, 0.4);
+        }
+        AU.nextT += Math.max(0.18, dur);
+        AU.beatCnt += Math.max(1, Math.round(beats));
+        AU.evIdx = (AU.evIdx + 1) % Math.ceil(mel.length / 2);
+      }
+    }
+    function audioTone(freq, dur, vol, type, delay, dest) {
+      if (!AU.on || !AU.sfxOn) return;
+      const c = audioEnsure(); if (!c || !AU.sfxGain) return;
+      audioOsc(dest || AU.sfxGain, c.currentTime + (delay || 0), freq, dur, vol, type || 'sine', null, 0.008, 0.04);
+    }
+    function audioSfx(kind) {
+      if (!AU.on || !AU.sfxOn) return;
+      const c = audioEnsure(); if (!c || !AU.sfxGain) return;
+      const t = c.currentTime + 0.01; const d = AU.sfxGain;
+      try {
+        if (kind === 'click') { audioOsc(d, t, 620, 0.05, 0.035, 'sine', null, 0.004, 0.02); }
+        else if (kind === 'select') { audioOsc(d, t, 760, 0.08, 0.045, 'triangle', null, 0.004, 0.03); audioOsc(d, t + 0.04, 980, 0.08, 0.03, 'sine', null, 0.004, 0.03); }
+        else if (kind === 'build' || kind === 'recruit') {
+          audioOsc(d, t, 300, 0.1, 0.06, 'triangle', null, 0.005, 0.04);
+          audioOsc(d, t + 0.07, 450, 0.12, 0.05, 'triangle', null, 0.005, 0.04);
+          audioNoise(d, t, 0.06, 0.05, 1400, 0.8);
+          if (kind === 'recruit') audioOsc(d, t + 0.13, 600, 0.1, 0.035, 'sine', null, 0.006, 0.03);
+        } else if (kind === 'policy' || kind === 'tax') {
+          audioOsc(d, t, 523.25, 0.12, 0.045, 'sine', null, 0.005, 0.04);
+          audioOsc(d, t + 0.08, 659.25, 0.14, 0.04, 'sine', null, 0.005, 0.04);
+          audioOsc(d, t + 0.16, kind === 'policy' ? 783.99 : 587.33, 0.2, 0.045, 'triangle', null, 0.005, 0.05);
+        } else if (kind === 'attack' || kind === 'march') {
+          audioDrum(d, t, 0.36, 82); audioDrum(d, t + 0.2, 0.26, 70);
+          audioNoise(d, t + 0.02, 0.18, 0.1, 1800, 0.6);
+          audioOsc(d, t, 196, 0.28, 0.07, 'sawtooth', 130, 0.01, 0.08);
+          if (kind === 'attack') { audioOsc(d, t + 0.18, 1318, 0.1, 0.03, 'triangle', null, 0.002, 0.08); audioNoise(d, t + 0.16, 0.14, 0.09, 5200, 0.5); }
+        } else if (kind === 'capture' || kind === 'win') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { audioOsc(d, t + i * 0.12, f, 0.5, 0.07, 'triangle', null, 0.008, 0.2); audioOsc(d, t + i * 0.12, f * 2, 0.3, 0.025, 'sine', null, 0.006, 0.15); });
+          audioDrum(d, t, 0.2, 96);
+        } else if (kind === 'lost' || kind === 'lose' || kind === 'defeat') {
+          [392, 329.63, 261.63, 196].forEach((f, i) => audioOsc(d, t + i * 0.14, f, 0.5, 0.055, 'sine', null, 0.02, 0.2));
+          audioDrum(d, t + 0.1, 0.18, 56);
+        } else if (kind === 'declare' || kind === 'error') {
+          audioOsc(d, t, 220, 0.18, 0.06, 'square', 196, 0.005, 0.05);
+          audioOsc(d, t + 0.12, 196, 0.3, 0.05, 'square', 165, 0.005, 0.08);
+        } else if (kind === 'turn') {
+          audioOsc(d, t, 440, 0.16, 0.045, 'sine', null, 0.006, 0.06);
+          audioOsc(d, t + 0.1, 587.33, 0.22, 0.045, 'sine', null, 0.006, 0.06);
+          audioOsc(d, t + 0.2, 880, 0.2, 0.025, 'sine', null, 0.006, 0.06);
+        } else if (kind === 'heal') {
+          audioOsc(d, t, 523.25, 0.14, 0.035, 'sine', null, 0.02, 0.1); audioOsc(d, t + 0.1, 698.46, 0.2, 0.03, 'sine', null, 0.02, 0.1);
+        }
+      } catch (_) { /* ignore */ }
     }
     function audioUnlock() {
       const c = audioEnsure(); if (!c) return;
-      if (!AU.timer) AU.timer = setInterval(audioBgmTick, 760);
+      if (!AU.timer) AU.timer = setInterval(audioTrackTick, 120);
+      try { if (c.state === 'suspended') c.resume(); } catch (_) { /* ignore */ }
     }
-    function audioToggle() {
-      AU.on = !AU.on;
-      try { localStorage.setItem('moyun.ca.audio', AU.on ? 'on' : 'off'); } catch (_) { /* ignore */ }
-      if (AU.master) { try { AU.master.gain.value = AU.on ? 0.16 : 0; } catch (_) { /* ignore */ } }
-      if (AU.on) { audioEnsure(); if (!AU.timer) AU.timer = setInterval(audioBgmTick, 760); audioSfx('select'); }
+    function audioToggle(force) {
+      AU.on = typeof force === 'boolean' ? force : !AU.on;
+      audioSaveCfg(); audioApplyGain();
+      if (AU.on) { audioUnlock(); audioSfx('select'); }
+      return AU.on;
+    }
+    function audioSetTrack(id) {
+      if (id === 'auto') { AU.trackPref = 'auto'; AU.auto = true; }
+      else if (AUDIO_TRACKS.some((t) => t.id === id)) { AU.trackPref = id; AU.auto = false; AU.curTrack = ''; }
+      audioSaveCfg(); audioUnlock();
+      const tr = AUDIO_TRACKS.find((t) => t.id === id);
+      if (G.toast) G.toast(id === 'auto' ? '配乐改为自动随战况切换' : `当前配乐：${tr ? tr.name : id}`);
+    }
+    function audioSetVol(kind, v) {
+      const val = clamp(Number(v), 0, 1);
+      if (kind === 'bgm') AU.bgmVol = val; else if (kind === 'sfx') AU.sfxVol = val;
+      else if (kind === 'bgmOn') AU.bgmOn = Boolean(v);
+      else if (kind === 'sfxOn') AU.sfxOn = Boolean(v);
+      audioSaveCfg(); audioApplyGain();
+    }
+    function audioOpenPanel() {
+      audioEnsure(); if (G.scen || G.screen === 'duelLobby') { /* 保持当前界面 */ }
+      G.modal = { t: 'audio' };
     }
     function audioStop() {
       if (AU.timer) { clearInterval(AU.timer); AU.timer = 0; }
@@ -3519,6 +3735,14 @@
     }
     G.playSfx = audioSfx;
     G.audioToggle = audioToggle;
+    G.audioOpenPanel = audioOpenPanel;
+    G.audioSetTrack = audioSetTrack;
+    G.audioSetVol = audioSetVol;
+    G.audioGetState = () => ({
+      on: AU.on, bgmOn: AU.bgmOn, sfxOn: AU.sfxOn, bgmVol: AU.bgmVol, sfxVol: AU.sfxVol,
+      trackPref: AU.trackPref, auto: AU.auto, curTrack: AU.curTrack,
+      tracks: AUDIO_TRACKS.map((t) => ({ id: t.id, name: t.name, desc: t.desc, tempo: t.tempo })),
+    });
     const audioUnlockHandler = () => { audioUnlock(); };
     root.addEventListener('pointerdown', audioUnlockHandler, true);
     root.addEventListener('touchstart', audioUnlockHandler, true);
@@ -3756,8 +3980,8 @@
           startTransition({ seal: c.seal, title: c.title, sub: c.sub, tag: c.key === 'duelLobby' ? '匹配 · 开房间 · 全中国 984 城' : `历朝 ${SCENARIOS.length} 卷 · 3D 华夏大地图`, dur: 1.0, cb: () => { if (c.key === 'duelLobby') lobbyReset(); G.setScreen(c.key); } });
         });
       }
-      btn(ctx, { x: 34, y: 648, w: 122, h: 34 }, AU.on ? '♪ 国风音乐 开' : '♪ 国风音乐 关', { size: 12.5 });
-      G.hot(34, 648, 122, 34, () => { audioToggle(); G.toast(AU.on ? '国风音乐已开启' : '国风音乐已关闭'); });
+      btn(ctx, { x: 34, y: 648, w: 156, h: 34 }, AU.on ? '♪ 音频设置 · 开' : '♪ 音频设置 · 关', { size: 12.5 });
+      G.hot(34, 648, 156, 34, () => { audioOpenPanel(); });
       txt(ctx, '云昭·曦月 · 曦月殿内嵌游戏', 34, 702, { size: 12, color: C.faint });
       btn(ctx, { x: 1096, y: 664, w: 150, h: 40 }, '返回启动器', { size: 15 });
       G.hot(1096, 664, 150, 40, () => G.exit());
@@ -5027,7 +5251,7 @@
           else if (ensureScene3D()) { G.mapView = '3d'; G.scenCam.yaw = -0.10; G.toast && G.toast('已切换 · 3D 华夏沙盘'); }
           else G.toast && G.toast('当前设备不支持 3D 沙盘，继续使用朝代舆图');
         }, t: '切换 3D 沙盘 / 朝代舆图' },
-        { l: AU.on ? '♪' : '静', small: true, fn: () => { audioToggle(); G.toast && G.toast(AU.on ? '国风音乐已开启' : '国风音乐已关闭'); }, t: '国风音乐 开/关' },
+        { l: AU.on ? '♪' : '静', small: true, fn: () => { audioOpenPanel(); }, t: '音频设置 · 配乐 / 音量 / 试听' },
       ];
       tools.forEach((tl, i) => {
         const x = 20; const y = 248 + i * 45; const sz = 38;
@@ -5370,8 +5594,10 @@
         }
         G.modal = { t: 'info', title: `克城 · ${toName}`, desc: `自${fromName}发兵 ${att} 人，折损 ${loss}，遂克${toName}，留兵 ${Math.round(S.cGar[to])} 人驻守。\n${flip === 'p' ? flipName + '已归我军版图！' : '该城已插上我军旗帜，兼取本域过半城池即可光复全境。'}` };
         G.openStrat({ name: st ? st.name : '正兵决胜', sub: st ? ('三十六计 · ' + st.groupName) : '堂堂之阵 · 正正之旗', desc: st ? st.desc : '以正合、以势胜，王师所至，望风披靡。', win: true });
+        if (G.playSfx) G.playSfx('capture');
         scFxBurst(G, C.red2);
       } else {
+        if (G.playSfx) G.playSfx('lost');
         const loss = Math.round(att * 0.55);
         const dloss = Math.max(0, Math.min(S.cGar[to] - 4, Math.round(S.cGar[to] * 0.25)));
         S.cGar[from] = Math.max(4, S.cGar[from] - att);
@@ -5392,7 +5618,47 @@
       ctx.fillStyle = 'rgba(18,14,10,.58)'; ctx.fillRect(-10, -10, W + 20, H + 20);
       const cx = W / 2;
       const S = G.scen;
-      if (m.t === 'attack') {
+      if (m.t === 'audio') {
+        const curId = audioDesiredTrack();
+        panel(ctx, 300, 78, 664, 590, { fill: '#faf4e4', r: 18, lw: 2 });
+        drawGuochaoFrame(ctx, 310, 88, 644, 570, 'rgba(176,138,62,.5)');
+        txt(ctx, '国风音律 · 游戏音频', cx, 124, { size: 24, align: 'center', weight: 700 });
+        txt(ctx, 'WebAudio 实时合成 · 五首国风配乐 + 战事操作音效 · 无需联网素材', cx, 150, { size: 12.2, align: 'center', color: C.faint, maxW: 600 });
+        btn(ctx, { x: 340, y: 170, w: 190, h: 36 }, AU.on ? '♪ 国风音乐 开' : '♪ 国风音乐 关', { size: 14, active: AU.on, activeFill: C.gold2 });
+        G.hot(340, 170, 190, 36, () => { audioToggle(); G.toast(AU.on ? '游戏音频已开启' : '游戏音频已静音'); });
+        btn(ctx, { x: 544, y: 170, w: 196, h: 36 }, AU.auto ? '✧ 自动随战况切换 · 开' : '✧ 自动随战况切换', { size: 13, active: AU.auto, activeFill: C.gold2 });
+        G.hot(544, 170, 196, 36, () => { if (AU.auto) { AU.auto = false; AU.trackPref = curId; audioSaveCfg(); G.toast('已切换为手动选曲'); } else audioSetTrack('auto'); });
+        txt(ctx, '配乐曲目（点选即换，战事起时可切「金戈·铁马」）', 340, 224, { size: 12.5, weight: 700, color: C.red });
+        AUDIO_TRACKS.forEach((tr, i) => {
+          const col = i % 2; const row = Math.floor(i / 2);
+          const bx = 340 + col * 304; const by = 234 + row * 44;
+          const act = tr.id === curId;
+          btn(ctx, { x: bx, y: by, w: 296, h: 38 }, tr.name, { size: 14, sub: tr.desc + ' · ♩=' + tr.tempo, subSize: 9.4, active: act, activeFill: C.gold2, fill: act ? '#f2d9a0' : '#fdf8ec' });
+          G.hot(bx, by, 296, 38, () => audioSetTrack(tr.id));
+        });
+        const volRow = (label, y, kind, val) => {
+          txt(ctx, label, 340, y + 20, { size: 13, weight: 700 });
+          [0, 0.25, 0.5, 0.75, 1].forEach((v, i) => {
+            const bx = 468 + i * 66;
+            const act = Math.abs(val - v) < 0.14;
+            btn(ctx, { x: bx, y, w: 60, h: 30 }, v === 0 ? '静音' : Math.round(v * 100) + '%', { size: 11.5, active: act, activeFill: C.gold2, fill: act ? '#f2d9a0' : '#fdf8ec' });
+            G.hot(bx, y, 60, 30, () => { audioSetVol(kind, v); });
+          });
+        };
+        volRow('背景音乐音量', 364, 'bgm', AU.bgmVol);
+        volRow('战事音效音量', 400, 'sfx', AU.sfxVol);
+        txt(ctx, '音效试听', 340, 456, { size: 13, weight: 700 });
+        [['行军鼓', 'attack'], ['克城', 'capture'], ['大捷', 'win'], ['修城', 'build'], ['失利', 'lose']].forEach((o, i) => {
+          const bx = 468 + i * 78;
+          btn(ctx, { x: bx, y: 438, w: 72, h: 32 }, o[0], { size: 12 });
+          G.hot(bx, 438, 72, 32, () => audioSfx(o[1]));
+        });
+        const trNow = AUDIO_TRACKS.find((t) => t.id === curId) || AUDIO_TRACKS[0];
+        txt(ctx, `国风音乐 · 当前曲目：${trNow.name}（${trNow.desc}）`, cx, 508, { size: 13, align: 'center', weight: 700, color: C.red });
+        wrapText(ctx, '背景配乐按山水意境与五声音阶实时合成：古筝轮指、玉笛清音、七弦古琴、编钟雅乐与金戈战鼓；进入交战或争雄对局会自动转为战曲，曲目与音量设置自动保存在本机。', 352, 534, 560, 19, { size: 11.8, color: C.ink2 });
+        btn(ctx, { x: 796, y: 596, w: 130, h: 36 }, '关 闭', { size: 14 });
+        G.hot(796, 596, 130, 36, () => { G.modal = null; });
+      } else if (m.t === 'attack') {
         const from = REGION_BY_ID[m.from]; const to = REGION_BY_ID[m.to];
         const fr = S.regions[m.from]; const tr = S.regions[m.to];
         const fac = S.regions[m.to].owner === 'p' ? null : S.factions[tr.owner];
@@ -5507,7 +5773,7 @@
           const act = cur === o.r;
           btn(ctx, { x: bx, y: by, w: bw, h: bh }, `${o.l} ${o.r}%`, { size: 15, active: act, activeFill: C.gold2, fill: act ? '#f2d9a0' : '#fdf8ec', sub: o.d, subSize: 9.5 });
           txt(ctx, `月税 ${calc(o.r)}`, bx + bw / 2, by + bh + 15, { size: 10.5, align: 'center', color: act ? C.red : C.ink2, weight: act ? 700 : 500 });
-          G.hot(bx, by, bw, bh, () => { S.taxRate = o.r; scLog(S, `调整税率为 ${o.r}%（预计月税 ${calc(o.r)} 两）`); G.toast(`税率调整为 ${o.r}% · 预计月税 ${calc(o.r)} 两`); G.modal = null; });
+          G.hot(bx, by, bw, bh, () => { S.taxRate = o.r; scLog(S, `调整税率为 ${o.r}%（预计月税 ${calc(o.r)} 两）`); G.toast(`税率调整为 ${o.r}% · 预计月税 ${calc(o.r)} 两`); if (G.playSfx) G.playSfx('tax'); G.modal = null; });
         });
         wrapText(ctx, '税率每高于 22% 会逐渐损耗民心，低于 15% 有助于民心回升；民心与商贸、科技共同决定实际税收。重税可速充国库，但民变风险也会随之上升。', 360, 404, 560, 19, { size: 12, color: C.ink2 });
         btn(ctx, { x: 764, y: 478, w: 140, h: 34 }, '关 闭', { size: 14 });
@@ -5899,8 +6165,8 @@
       paperBg(ctx, t);
       btn(ctx, { x: 24, y: 22, w: 96, h: 40 }, '← 主菜单', { size: 15 });
       G.hot(24, 22, 96, 40, () => { lobbyReset(); G.setScreen('menu'); });
-      btn(ctx, { x: 132, y: 22, w: 104, h: 40 }, AU.on ? '♪ 音乐 开' : '♪ 音乐 关', { size: 13 });
-      G.hot(132, 22, 104, 40, () => { audioToggle(); G.toast(AU.on ? '国风音乐已开启' : '国风音乐已关闭'); });
+      btn(ctx, { x: 132, y: 22, w: 120, h: 40 }, AU.on ? '♪ 音频设置' : '♪ 静音中', { size: 13 });
+      G.hot(132, 22, 120, 40, () => { audioOpenPanel(); });
       txt(ctx, '争雄模式 · 唐朝舆图联机对决', W / 2, 54, { size: 32, align: 'center', weight: 700 });
       txt(ctx, '与剧本同图同法：唐朝历史舆图 · 984 城 · 百策治国 · 三十六计；仅改为实时联机，无回合限制、无统帅/将领类型', W / 2, 88, { size: 14.5, align: 'center', color: C.faint });
 
@@ -6118,12 +6384,12 @@
         if (G.loading) {
           drawLoading(G.time);
         } else {
-          if (G.screen === 'menu') drawMenu(G.time);
+          if (G.screen === 'menu') { drawMenu(G.time); if (G.modal) drawModal(G.time); }
           else if (G.screen === 'scenarioSelect') drawScenarioSelect(G.time);
           else if (G.screen === 'scenario') {
             drawScenario(G.time);
             if (G.modal) drawModal(G.time);
-          } else if (G.screen === 'duelLobby') drawLobby(G.time);
+          } else if (G.screen === 'duelLobby') { drawLobby(G.time); if (G.modal) drawModal(G.time); }
           else if (G.screen === 'battle' && G.battle) G.battle.render(ctx, G.time);
           drawFx(ctx);
           if (G.stratBanner) drawStratBanner(ctx, G.time);

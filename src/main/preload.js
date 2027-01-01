@@ -67,6 +67,7 @@ const ALLOWED_INVOKE = new Set([
   'music:api',
   'music:resolve',
   'music:download',
+  'sheet:fetch',
 ]);
 
 const ALLOWED_EVENTS = new Set(['install:progress', 'launch:event', 'window:state', 'updates:progress', 'resources:progress', 'xiyue:progress']);

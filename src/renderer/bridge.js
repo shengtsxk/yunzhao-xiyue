@@ -148,6 +148,9 @@
         resolve: (id) => invoke('music:resolve', { id }),
         download: (payload) => invoke('music:download', payload || {}),
       },
+      sheet: {
+        fetch: (url, opts) => invoke('sheet:fetch', { url, binary: !!(opts && opts.binary) }),
+      },
       openExternal: (url) => invoke('shell:openExternal', { url }),
       on(event, cb) {
         const channel = event === 'install-progress' ? 'install:progress' : event === 'launch-event' ? 'launch:event' : event === 'window-state' ? 'window:state' : event === 'updates-progress' ? 'updates:progress' : event === 'resources-progress' ? 'resources:progress' : event === 'xiyue-progress' ? 'xiyue:progress' : event;
@@ -1699,6 +1702,39 @@
         }
         return api;
       })(),
+      sheet: {
+        fetch: async (url, opts) => {
+          const binary = !!(opts && opts.binary);
+          if (androidNative && typeof androidNative.sheetFetch === 'function') {
+            let raw = '';
+            try { raw = androidNative.sheetFetch(String(url), binary); } catch (err) { throw new Error(err && err.message ? err.message : '曲谱请求失败'); }
+            let parsed = {};
+            try { parsed = JSON.parse(raw || '{}'); } catch (err) { throw new Error('曲谱接口返回异常'); }
+            if (parsed && parsed.error) throw new Error(String(parsed.error));
+            return parsed;
+          }
+          if (iosNative) {
+            const r = await iosCall('sheetFetch', { url: String(url), binary });
+            if (r && r.error) throw new Error(String(r.error));
+            return r || { error: '曲谱接口未响应' };
+          }
+          try {
+            const res = await fetch(url, { headers: binary ? {} : { Accept: 'text/html,application/json;q=0.9,*/*;q=0.8' } });
+            if (!res.ok) throw new Error('曲谱网站返回 ' + res.status);
+            const contentType = res.headers.get('content-type') || '';
+            if (binary) {
+              const ab = await res.arrayBuffer();
+              const bytes = new Uint8Array(ab); let bin = '';
+              for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+              return { ok: true, url: res.url || url, contentType, base64: btoa(bin) };
+            }
+            const text = await res.text();
+            return { ok: true, url: res.url || url, contentType, text };
+          } catch (err) {
+            throw new Error((err && err.message) || '当前平台不支持在线搜谱');
+          }
+        },
+      },
       openGameDir: async () => { throw limitedError(); },
       selectDirectory: async () => { throw limitedError(); },
       selectJava: async () => { throw limitedError(); },

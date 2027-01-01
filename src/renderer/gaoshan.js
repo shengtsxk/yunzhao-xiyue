@@ -315,7 +315,7 @@
   var STORE_KEYS = {
     favs: 'moyun.gs.favs', history: 'moyun.gs.history', searches: 'moyun.gs.searches',
     scores: 'moyun.gs.scores', lyrics: 'moyun.gs.lyricsCollapsed', downloads: 'moyun.gs.downloads',
-    pianoSkin: 'moyun.gs.pianoSkin', pianoSkinCustom: 'moyun.gs.pianoSkinCustom',
+    pianoSkin: 'moyun.gs.pianoSkin', pianoSkinCustom: 'moyun.gs.pianoSkinCustom', pianoSkinUpload: 'moyun.gs.pianoSkinUpload',
   };
   function readStore(key, fallback) {
     try {
@@ -377,9 +377,79 @@
     Object.keys(base).forEach(function (k) { out[k] = normalizeHex(obj && obj[k], base[k]); });
     return out;
   }
+  function sanitizeSkinUpload(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    if (typeof obj.data !== 'string' || obj.data.indexOf('data:image/') !== 0) return null;
+    var pal = sanitizeSkinPalette(obj.palette || obj);
+    var op = Number(obj.opacity);
+    if (!isFinite(op)) op = 0.55;
+    return { data: obj.data, name: String(obj.name || '我的皮肤').slice(0, 40), palette: pal, opacity: Math.max(0.2, Math.min(0.95, op)) };
+  }
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2;
+    if (mx !== mn) {
+      var d = mx - mn;
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+    }
+    return { h: h, s: s, l: l };
+  }
+  function extractSkinPaletteFromCanvas(cv) {
+    var w = cv.width, hgt = cv.height;
+    var data;
+    try { data = cv.getContext('2d').getImageData(0, 0, w, hgt).data; } catch (_) { data = null; }
+    var hueBins = new Array(12).fill(0);
+    var sumR = 0, sumG = 0, sumB = 0, n = 0, darkR = 0, darkG = 0, darkB = 0, dn = 0, lightR = 0, lightG = 0, lightB = 0, ln = 0;
+    if (data) {
+      var step = Math.max(1, Math.floor(Math.sqrt((w * hgt) / 1600)));
+      for (var y = 0; y < hgt; y += step) {
+        for (var x = 0; x < w; x += step) {
+          var i = (y * w + x) * 4;
+          var r = data[i], g = data[i + 1], b = data[i + 2];
+          sumR += r; sumG += g; sumB += b; n++;
+          var c = rgbToHsl(r, g, b);
+          if (c.l < 0.28) { darkR += r; darkG += g; darkB += b; dn++; }
+          if (c.l > 0.72) { lightR += r; lightG += g; lightB += b; ln++; }
+          if (c.s > 0.22 && c.l > 0.12 && c.l < 0.9) hueBins[Math.floor((c.h % 360) / 30) % 12] += c.s * (1 - Math.abs(c.l - 0.5));
+        }
+      }
+    }
+    var bestBin = 0; for (var k = 1; k < 12; k++) if (hueBins[k] > hueBins[bestBin]) bestBin = k;
+    var hasHue = hueBins[bestBin] > 0.5;
+    var avgHsl = n ? rgbToHsl(sumR / n, sumG / n, sumB / n) : { h: 36, s: 0.3, l: 0.8 };
+    var h = hasHue ? (bestBin * 30 + 15) : (avgHsl.s > 0.12 ? avgHsl.h : 38);
+    var h2 = (h + (hasHue ? 155 : 26)) % 360;
+    var h3 = (h + 20) % 360;
+    var base = hslHex(h, 42, 46);
+    var darkHex = hslHex(h3, 30, 22);
+    var boardHex = hslHex(h, 28, 84);
+    if (data && dn > 3) {
+      var dc = rgbToHsl(darkR / dn, darkG / dn, darkB / dn);
+      darkHex = hslHex(dc.h, Math.max(0.18, Math.min(0.5, dc.s)), 18);
+    }
+    if (data && n > 0) {
+      var ac = rgbToHsl(sumR / n, sumG / n, sumB / n);
+      boardHex = hslHex(ac.h, Math.max(18, Math.min(46, Math.round((ac.s || 0.25) * 100 * 0.8))), Math.max(78, Math.min(90, Math.round((ac.l || 0.6) * 100 * 0.9 + 6))));
+    }
+    var accentHsl = hasHue ? rgbToHsl(0, 0, 0) : null;
+    // 用主色相生成协调琴色：白键取主色淡染，黑键取主色深染，按音取补色
+    return {
+      wTop: hslHex(h, 42, 97), wBot: hslHex(h, 34, 86), wPress: hslHex(h2, 56, 62),
+      bTop: hslHex(h3, 26, 27), bBot: hslHex(h3, 30, 12), bPress: hslHex(h2, 60, 46),
+      text: hslHex(h3, 30, 20), board: boardHex,
+    };
+  }
+  function paletteFromImageCanvas(cv) {
+    return sanitizeSkinPalette(extractSkinPaletteFromCanvas(cv));
+  }
   function customPalette() { return sanitizeSkinPalette(GS.skinCustom); }
   function activeSkinPalette() {
     if (GS.pianoSkin === 'custom') return customPalette();
+    if (GS.pianoSkin === 'upload' && GS.skinUpload) return sanitizeSkinPalette(GS.skinUpload.palette || customPalette());
     var sk = PIANO_SKINS[GS.pianoSkin] || PIANO_SKINS.xuan;
     return sk.c;
   }
@@ -415,8 +485,14 @@
     mounted: false, root: null, floatDisc: null, nowBar: null,
     ctx: null, bus: null, master: null, volume: 0.82,
     timbre: 'piano', kbBase: 48, kbVel: 0.8, keyWidth: 42,
-    pianoSkin: (function () { var sk = readStore(STORE_KEYS.pianoSkin, 'xuan'); return (sk === 'custom' || PIANO_SKINS[sk]) ? sk : 'xuan'; })(),
+    pianoSkin: (function () {
+      var sk = readStore(STORE_KEYS.pianoSkin, 'xuan');
+      var up = sanitizeSkinUpload(readStore(STORE_KEYS.pianoSkinUpload, null));
+      if (sk === 'upload' && up) return 'upload';
+      return (sk === 'custom' || PIANO_SKINS[sk]) ? sk : 'xuan';
+    })(),
     skinCustom: (function () { var cu = readStore(STORE_KEYS.pianoSkinCustom, null); return (cu && typeof cu === 'object') ? sanitizeSkinPalette(cu) : null; })(),
+    skinUpload: sanitizeSkinUpload(readStore(STORE_KEYS.pianoSkinUpload, null)),
     skinPanelOpen: false,
     sustain: false, spaceDown: false,
     voices: new Map(), activeMidis: new Set(), sustained: new Set(),
@@ -427,6 +503,7 @@
     replay: { id: null, timers: [], voices: [] },
     demo: { playing: false, raf: 0, voices: [], timers: [], startCtx: 0, beatSec: 0, endT: 0, activeIdx: -1 },
     scoreIdx: 0, scoreSpeed: 1, scoreImportOpen: false,
+    onlineSearch: { busy: false, query: '', results: [], status: '', error: '', loadedKey: '', viewer: null, autoLoaded: false },
     panelTab: 'results',
     searchDone: false,
     subPage: 'hall',
@@ -851,20 +928,103 @@
     var vars = skinCssVars(pal);
     Object.keys(vars).forEach(function (k) { scroller.style.setProperty(k, vars[k]); });
     scroller.dataset.skin = GS.pianoSkin;
+    var up = GS.pianoSkin === 'upload' && GS.skinUpload ? GS.skinUpload : null;
+    if (up) {
+      var op = Math.max(0.2, Math.min(0.95, Number(up.opacity) || 0.55));
+      var a1 = (1 - op * 0.78).toFixed(2);
+      var a2 = (1 - op * 0.68).toFixed(2);
+      scroller.classList.add('has-skin-bg');
+      scroller.style.backgroundImage = 'linear-gradient(180deg, rgba(252,247,236,' + a1 + '), rgba(246,238,222,' + a2 + ')), url("' + up.data + '")';
+      scroller.style.backgroundSize = 'cover'; scroller.style.backgroundPosition = 'center'; scroller.style.backgroundRepeat = 'no-repeat';
+      scroller.style.setProperty('--pk-skin-img', 'url("' + up.data + '")');
+    } else {
+      scroller.classList.remove('has-skin-bg');
+      scroller.style.backgroundImage = '';
+      scroller.style.removeProperty('--pk-skin-img');
+    }
     var piano = $('#gs-piano', GS.root);
     if (piano) piano.dataset.skin = GS.pianoSkin;
     var btn = $('#gs-skin-btn', GS.root);
-    if (btn) { var nm = GS.pianoSkin === 'custom' ? '自定义' : (PIANO_SKINS[GS.pianoSkin] || PIANO_SKINS.xuan).name; btn.title = '钢琴皮肤：' + nm + '（点击换肤 / 自定义配色）'; }
+    if (btn) {
+      var nm = GS.pianoSkin === 'upload' ? ('我的上传 · ' + (GS.skinUpload ? GS.skinUpload.name : '')) : (GS.pianoSkin === 'custom' ? '自定义' : (PIANO_SKINS[GS.pianoSkin] || PIANO_SKINS.xuan).name);
+      btn.title = '钢琴皮肤：' + nm + '（点击换肤 / 自定义配色 / 上传皮肤）';
+    }
+  }
+  function uploadSkinFile(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')) { toast('请选择图片文件（PNG / JPG / WebP）', 'error'); return; }
+    if (file.size > 16 * 1024 * 1024) { toast('图片过大（请小于 16MB）', 'error'); return; }
+    var reader = new FileReader();
+    reader.onerror = function () { toast('读取图片失败', 'error'); };
+    reader.onload = function () {
+      var img = new Image();
+      img.onerror = function () { toast('图片解析失败，请换一张图片', 'error'); };
+      img.onload = function () {
+        try {
+          var maxDim = 1280;
+          var scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+          var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+          var hg = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+          var cv = document.createElement('canvas'); cv.width = w; cv.height = hg;
+          var cx = cv.getContext('2d');
+          cx.fillStyle = '#f7f1e3'; cx.fillRect(0, 0, w, hg);
+          cx.drawImage(img, 0, 0, w, hg);
+          var pal = paletteFromImageCanvas(cv);
+          var q = 0.84;
+          var data = cv.toDataURL('image/jpeg', q);
+          if (data.length > 1600000) { q = 0.72; data = cv.toDataURL('image/jpeg', q); }
+          if (data.length > 1900000) {
+            var cv2 = document.createElement('canvas'); cv2.width = Math.round(w * 0.72); cv2.height = Math.round(hg * 0.72);
+            cv2.getContext('2d').drawImage(cv, 0, 0, cv2.width, cv2.height);
+            data = cv2.toDataURL('image/jpeg', 0.7);
+          }
+          if (data.length > 2100000) { toast('图片处理后仍偏大，请换小一点的图片', 'error'); return; }
+          var name = String(file.name || '我的皮肤').replace(/\.[^.]+$/, '').slice(0, 32) || '我的皮肤';
+          GS.skinUpload = { data: data, name: name, palette: pal, opacity: 0.55 };
+          GS.pianoSkin = 'upload';
+          writeStore(STORE_KEYS.pianoSkinUpload, GS.skinUpload);
+          writeStore(STORE_KEYS.pianoSkin, 'upload');
+          GS.skinPanelOpen = true;
+          applyPianoSkin();
+          renderSkinPanel();
+          toast('已上传并应用皮肤：《' + name + '》，已自动提取协调琴色');
+        } catch (err) {
+          toast('处理图片失败：' + ((err && err.message) || '未知错误'), 'error');
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  }
+  function removeUploadedSkin() {
+    GS.skinUpload = null;
+    try { localStorage.removeItem(STORE_KEYS.pianoSkinUpload); } catch (_) { /* ignore */ }
+    if (GS.pianoSkin === 'upload') { GS.pianoSkin = GS.skinCustom ? 'custom' : 'xuan'; writeStore(STORE_KEYS.pianoSkin, GS.pianoSkin); }
+    applyPianoSkin();
+    renderSkinPanel();
+    toast('已移除上传的皮肤');
+  }
+  function cycleUploadOpacity() {
+    if (!GS.skinUpload) return;
+    var cur = Number(GS.skinUpload.opacity) || 0.55;
+    var seq = [0.3, 0.45, 0.55, 0.7, 0.88];
+    var idx = 0; for (var i = 0; i < seq.length; i++) if (Math.abs(seq[i] - cur) < 0.06) idx = i;
+    GS.skinUpload.opacity = seq[(idx + 1) % seq.length];
+    writeStore(STORE_KEYS.pianoSkinUpload, GS.skinUpload);
+    applyPianoSkin();
+    renderSkinPanel();
+    toast('皮肤背景浓度：' + Math.round(GS.skinUpload.opacity * 100) + '%');
   }
   function renderSkinPanel() {
     var host = GS.root && $('#gs-skin-panel', GS.root);
     if (!host) return;
     host.hidden = !GS.skinPanelOpen;
-    var btn = $('#gs-skin-btn', GS.root);
+    var btn = GS.root && $('#gs-skin-btn', GS.root);
     if (btn) btn.classList.toggle('on', GS.skinPanelOpen);
     if (!GS.skinPanelOpen) return;
     var cur = GS.pianoSkin;
-    var html = '<div class="gs-skin-head"><div><b>钢琴皮肤</b><span>点选预设立即换肤 · 自定义配色自动保存在本机</span></div>' +
+    var up = GS.skinUpload;
+    var html = '<div class="gs-skin-head"><div><b>钢琴皮肤</b><span>点选预设立即换肤 · 自定义配色与上传的皮肤图自动保存在本机</span></div>' +
       '<button type="button" class="btn btn-sm" data-gs="skin-close">收起</button></div><div class="gs-skin-presets">';
     PIANO_SKIN_ORDER.forEach(function (id) {
       var sk = PIANO_SKINS[id];
@@ -873,8 +1033,32 @@
     });
     var cc = customPalette();
     html += '<button type="button" class="gs-skin-chip gs-skin-chip-custom' + (cur === 'custom' ? ' on' : '') + '" data-gs="skin-custom" title="自定义 · 自选 8 色配色盘"><span class="gs-skin-thumb-wrap" id="gs-skin-custom-thumb">' +
-      skinThumbHtml(cc) + '</span><b>自定义</b></button></div>';
-    if (cur === 'custom') {
+      skinThumbHtml(cc) + '</span><b>自定义</b></button>';
+    if (up) {
+      html += '<button type="button" class="gs-skin-chip gs-skin-chip-upload' + (cur === 'upload' ? ' on' : '') + '" data-gs="skin-upload-chip" title="我的上传 · ' + esc(up.name) + '"><span class="gs-skin-thumb gs-skin-thumb-img" style="background-image:url(\'' + up.data + '\')"></span><b>上传 · ' + esc(up.name).slice(0, 8) + '</b></button>';
+    } else {
+      html += '<button type="button" class="gs-skin-chip gs-skin-chip-upload" data-gs="skin-upload-trigger" title="上传自定义皮肤图片"><span class="gs-skin-up-ico">⬆</span><b>上传皮肤</b></button>';
+    }
+    html += '</div>';
+    html += '<input type="file" id="gs-skin-file" accept="image/png,image/jpeg,image/webp,image/gif,image/*" hidden>';
+    if (cur === 'upload' && up) {
+      var op = Math.round((Number(up.opacity) || 0.55) * 100);
+      html += '<div class="gs-skin-upload-box">' +
+        '<div class="gs-skin-upload-prev" style="background-image:url(\'' + up.data + '\')"></div>' +
+        '<div class="gs-skin-upload-info"><b>' + esc(up.name) + '</b><span>已存本机 · 自动提取琴色已应用 · 也可在下方继续微调 8 色</span>' +
+        '<div class="gs-skin-upload-actions">' +
+        '<button type="button" class="btn btn-sm" data-gs="skin-upload-trigger">更换图片</button>' +
+        '<button type="button" class="btn btn-sm" data-gs="skin-upload-opacity">背景浓度 ' + op + '%</button>' +
+        '<button type="button" class="btn btn-sm" data-gs="skin-upload-del">移除上传</button>' +
+        '</div></div></div>';
+      var upPal = sanitizeSkinPalette(up.palette || cc);
+      html += '<div class="gs-skin-editor">';
+      PIANO_SKIN_FIELDS.forEach(function (f) {
+        html += '<label class="gs-skin-color"><span>' + f.l + '</span><em class="gs-skin-hex" data-hex-for="' + f.k + '">' + upPal[f.k] + '</em><input type="color" data-gs-skin="' + f.k + '" data-skin-target="upload" value="' + upPal[f.k] + '" aria-label="' + f.l + '"></label>';
+      });
+      html += '</div><div class="gs-skin-editor-foot"><span class="gs-skin-tip">上传的图片作为琴台背景并自动提取配色；拖动取色器可微调上传皮肤的键面颜色，修改会立即保存。</span>' +
+        '<button type="button" class="btn btn-sm" data-gs="skin-upload-del">移除上传皮肤</button></div>';
+    } else if (cur === 'custom') {
       html += '<div class="gs-skin-editor">';
       PIANO_SKIN_FIELDS.forEach(function (f) {
         html += '<label class="gs-skin-color"><span>' + f.l + '</span><em class="gs-skin-hex" data-hex-for="' + f.k + '">' + cc[f.k] + '</em><input type="color" data-gs-skin="' + f.k + '" value="' + cc[f.k] + '" aria-label="' + f.l + '"></label>';
@@ -884,7 +1068,8 @@
         '<button type="button" class="btn btn-sm" data-gs="skin-reset">恢复默认宣纸</button></div>';
     } else {
       var sk2 = PIANO_SKINS[cur] || PIANO_SKINS.xuan;
-      html += '<div class="gs-skin-editor-foot"><span class="gs-skin-tip">当前：' + sk2.name + ' · ' + sk2.desc + '。点「自定义」可调出 8 色配色盘（白键亮/暗/按音、黑键亮/暗/按音、键帽字色、琴台底色）。</span></div>';
+      html += '<div class="gs-skin-editor-foot"><span class="gs-skin-tip">当前：' + sk2.name + ' · ' + sk2.desc + '。点「自定义」可调出 8 色配色盘；也可以点「上传皮肤」上传自己的钢琴皮肤图片（PNG/JPG/WebP，自动提取配色并保存在本机）。</span>' +
+        '<button type="button" class="btn btn-sm" data-gs="skin-upload-trigger">⬆ 上传皮肤图片</button></div>';
     }
     host.innerHTML = html;
   }
@@ -895,13 +1080,19 @@
         writeStore(STORE_KEYS.pianoSkinCustom, GS.skinCustom);
       }
       GS.pianoSkin = 'custom';
+    } else if (id === 'upload') {
+      if (!GS.skinUpload) { toast('请先上传一张皮肤图片'); return; }
+      GS.pianoSkin = 'upload';
     } else if (PIANO_SKINS[id]) {
       GS.pianoSkin = id;
     } else return;
     writeStore(STORE_KEYS.pianoSkin, GS.pianoSkin);
     applyPianoSkin();
     renderSkinPanel();
-    if (!silent) toast('琴肤切换：' + (GS.pianoSkin === 'custom' ? '自定义' : PIANO_SKINS[GS.pianoSkin].name));
+    if (!silent) {
+      var nm = GS.pianoSkin === 'custom' ? '自定义' : (GS.pianoSkin === 'upload' ? ('我的上传 · ' + GS.skinUpload.name) : PIANO_SKINS[GS.pianoSkin].name);
+      toast('琴肤切换：' + nm);
+    }
   }
   function randomPianoSkin() {
     var h = Math.floor(Math.random() * 360);
@@ -1254,7 +1445,8 @@
     var host = GS.root && $('#gs-score-tabs', GS.root);
     if (!host) return;
     host.innerHTML = SCORES.map(function (sc, i) {
-      return '<button type="button" class="gs-score-tab' + (i === GS.scoreIdx ? ' on' : '') + '" data-gs="score-pick" data-idx="' + i + '">' + esc(sc.title) + (sc.imported ? '<i class="gs-score-imp">导入</i>' : '') + '</button>';
+      var badge = sc.imported ? '<i class="gs-score-imp">' + (sc.origin === 'online' ? '在线' : '导入') + '</i>' : '';
+      return '<button type="button" class="gs-score-tab' + (i === GS.scoreIdx ? ' on' : '') + '" data-gs="score-pick" data-idx="' + i + '">' + esc(sc.title) + badge + '</button>';
     }).join('');
   }
   function renderScore() {
@@ -2093,6 +2285,9 @@
       centerPiano(m == null ? GS.kbBase + 12 : m);
     } else if (GS.subPage === 'score') {
       renderScore();
+      var osi = GS.root && $('#gs-osearch-input', GS.root);
+      if (osi && !osi.value && MP.song && MP.song.name) osi.value = MP.song.name;
+      renderOnlineSearch();
     }
   }
   function setSubPage(page) {
@@ -2142,6 +2337,510 @@
     var sc = SCORES[GS.scoreIdx];
     var btn = $('#gs-import-del', GS.root);
     if (btn) btn.hidden = !(sc && sc.imported);
+  }
+
+  // =========================================================================
+  // 在线自动搜谱：简谱空间（可演奏数字简谱） + BitMidi（MIDI 自动转简谱） + 必应网页曲谱图
+  // =========================================================================
+  var JP_TRAD_MAP = {
+    '來': '来', '後': '后', '個': '个', '這': '这', '說': '说', '愛': '爱', '夢': '梦', '時': '时', '間': '间', '風': '风',
+    '雲': '云', '電': '电', '車': '车', '馬': '马', '鳥': '鸟', '魚': '鱼', '龍': '龙', '鳳': '凤', '戀': '恋', '願': '愿',
+    '記': '记', '憶': '忆', '們': '们', '兒': '儿', '嗎': '吗', '樣': '样', '歡': '欢', '樂': '乐', '聲': '声', '響': '响',
+    '國': '国', '華': '华', '東': '东', '學': '学', '會': '会', '無': '无', '為': '为', '與': '与', '從': '从', '對': '对',
+    '開': '开', '關': '关', '門': '门', '問': '问', '聽': '听', '見': '见', '覺': '觉', '飛': '飞', '長': '长', '張': '张',
+    '劉': '刘', '陳': '陈', '鄧': '邓', '孫': '孙', '趙': '赵', '錢': '钱', '楊': '杨', '黃': '黄', '吳': '吴', '鄭': '郑',
+    '傑': '杰', '倫': '伦', '謙': '谦', '靜': '静', '榮': '荣', '許': '许', '鄧': '邓', '麗': '丽', '君': '君', '傑': '杰',
+    '傑': '杰', '雙': '双', '節': '节', '點': '点', '線': '线', '練': '练', '編': '编', '號': '号', '調': '调', '簡': '简',
+    '譜': '谱', '網': '网', '頁': '页', '選': '选', '單': '单', '純': '纯', '國': '国', '語': '语', '臺': '台', '灣': '湾',
+  };
+  function toSimp(str) {
+    return String(str || '').replace(/[\u4e00-\u9fff]/g, function (ch) { return JP_TRAD_MAP[ch] || ch; });
+  }
+  function normQuery(str) {
+    return toSimp(str).toLowerCase().replace(/[\s·・\-_'’"《》【】\[\]()（）]/g, '');
+  }
+  function decodeHtmlText(str) {
+    return String(str || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, function (_, n) { try { return String.fromCharCode(Number(n)); } catch (_) { return ''; } });
+  }
+  function stripHtmlTags(str) { return decodeHtmlText(String(str || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(); }
+  function withTimeout(promise, ms, fallback) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(fallback); } }, ms);
+      Promise.resolve(promise).then(function (v) { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, function () { if (!done) { done = true; clearTimeout(timer); resolve(fallback); } });
+    });
+  }
+  function sheetProxy() {
+    return (api && api.sheet && typeof api.sheet.fetch === 'function') ? api.sheet : null;
+  }
+  async function sheetFetch(url, opts) {
+    var sp = sheetProxy();
+    if (!sp) throw new Error('当前平台暂不支持在线搜谱，请使用电脑端或安卓版');
+    var r = await sp.fetch(url, opts || {});
+    if (!r) throw new Error('曲谱接口未响应');
+    if (r.error) throw new Error(String(r.error));
+    return r;
+  }
+  async function sheetFetchText(url) { var r = await sheetFetch(url, { binary: false }); return String(r.text || ''); }
+  async function sheetFetchDataUrl(url) {
+    var r = await sheetFetch(url, { binary: true });
+    if (!r.base64) throw new Error('未获取到曲谱图片');
+    var ct = String(r.contentType || 'image/jpeg').split(';')[0].trim() || 'image/jpeg';
+    if (!/^image\//.test(ct)) ct = 'image/jpeg';
+    return 'data:' + ct + ';base64,' + r.base64;
+  }
+  function base64ToBytes(b64) {
+    var bin = atob(String(b64 || '').replace(/\s+/g, ''));
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+  function decodeBingLink(href) {
+    try {
+      var u = new URL(href, 'https://www.bing.com');
+      if (/(^|\.)bing\.com$/i.test(u.hostname) && u.pathname.indexOf('/ck/a') === 0) {
+        var ub = u.searchParams.get('u') || '';
+        if (ub.indexOf('a1') === 0) {
+          var raw = ub.slice(2).replace(/-/g, '+').replace(/_/g, '/');
+          while (raw.length % 4) raw += '=';
+          var dec = atob(raw);
+          if (/^https?:\/\//i.test(dec)) return dec;
+        }
+      }
+      return u.toString();
+    } catch (_) { return href; }
+  }
+  var JP_SPACE_ROWS = null;
+  async function jpSpaceRows() {
+    if (JP_SPACE_ROWS) return JP_SPACE_ROWS;
+    try {
+      var cached = readStore('moyun.gs.jpList.v1', null);
+      if (cached && Array.isArray(cached.rows) && cached.rows.length && Date.now() - cached.at < 24 * 3600 * 1000) {
+        JP_SPACE_ROWS = cached.rows; return JP_SPACE_ROWS;
+      }
+    } catch (_) { /* ignore */ }
+    var html = await sheetFetchText('https://jianpu.space/zh-tw/songList');
+    var rows = [];
+    var re = /<tr>\s*<td><a href="([^"]+)">([^<]+)<\/a><\/td>\s*<td>([^<]*)<\/td>/g;
+    var m;
+    while ((m = re.exec(html))) {
+      var path = m[1]; var title = decodeHtmlText(m[2]).trim(); var artist = decodeHtmlText(m[3]).trim();
+      var idm = path.match(/songList\/([0-9a-f]+)/i);
+      if (!idm || !title) continue;
+      if (title.length > 50) continue;
+      rows.push({ id: idm[1], title: title, artist: artist });
+    }
+    JP_SPACE_ROWS = rows;
+    try { writeStore('moyun.gs.jpList.v1', { at: Date.now(), rows: rows }); } catch (_) { /* ignore */ }
+    return rows;
+  }
+  async function jpSpaceSearch(query) {
+    var rows = await jpSpaceRows();
+    var q = normQuery(query);
+    if (!q) return [];
+    var scored = [];
+    rows.forEach(function (r) {
+      var t = normQuery(r.title); var ar = normQuery(r.artist);
+      var score = 0;
+      if (t === q) score = 130;
+      else if (t.indexOf(q) === 0) score = 105;
+      else if (t.indexOf(q) >= 0) score = 92;
+      else if (q.length >= 2 && q.indexOf(t) >= 0) score = 76;
+      else if (ar && ar.indexOf(q) >= 0) score = 58;
+      if (score) scored.push({ row: r, score: score - Math.min(20, r.title.length * 0.3) });
+    });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    return scored.slice(0, 6).map(function (x) {
+      var r = x.row;
+      return {
+        kind: 'jianpu', key: 'jp:' + r.id, id: r.id, title: r.title, artist: r.artist,
+        source: '简谱空间', sub: '在线数字简谱 · 可直接示范演奏' + (r.artist ? ' · ' + r.artist : ''),
+        url: 'https://jianpu.space/zh-tw/songList/' + r.id,
+      };
+    });
+  }
+  async function bitMidiSearch(query) {
+    if (!/[a-zA-Z0-9]/.test(query) && /[\u4e00-\u9fff]/.test(query)) return [];
+    var html = await sheetFetchText('https://bitmidi.com/search?q=' + encodeURIComponent(query));
+    var ids = [];
+    var reId = /uploads\/(\d+)/g; var im;
+    while ((im = reId.exec(html))) { if (ids.indexOf(im[1]) === -1) ids.push(im[1]); }
+    var items = [];
+    var re = /<a[^>]+href="(\/[^"]*-mid)"[^>]*>[\s\S]*?<h2[^>]*>([\s\S]*?)<\/h2>/g;
+    var m; var idx = 0;
+    while ((m = re.exec(html)) && items.length < 6) {
+      var title = stripHtmlTags(m[2]).replace(/\.mid$/i, '').trim();
+      var id = ids[idx] || ''; idx++;
+      if (!title || !id) continue;
+      if (items.some(function (x) { return x.id === id; })) continue;
+      items.push({
+        kind: 'midi', key: 'midi:' + id, id: id, title: title.slice(0, 46), artist: '',
+        source: 'BitMidi', sub: '在线 MIDI 曲库 · 自动转简谱演奏',
+        url: 'https://bitmidi.com/uploads/' + id + '.mid', pageUrl: 'https://bitmidi.com' + m[1],
+      });
+    }
+    return items;
+  }
+  async function bingSheetSearch(query) {
+    var url = 'https://www.bing.com/search?q=' + encodeURIComponent('"' + query + '" 简谱') + '&setmkt=zh-CN&count=20';
+    var html = await sheetFetchText(url);
+    var blocks = html.match(/<li class="b_algo"[\s\S]*?<\/li>/g) || [];
+    var goodHosts = ['jianpu.cn', 'jianpujia.com', 'cangqiang.com.cn', 'lupipi.com', 'soujianpu.com', 'cnjpw.net', 'xinyuepu.com', 'qupu.wang', 'jianpuw.com', 'jianpu.space', 'gepuwang.net', 'gangqinpu.com', 'tan8.com'];
+    var items = [];
+    blocks.forEach(function (blk) {
+      var am = blk.match(/<h2[^>]*>[\s\S]*?<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!am) return;
+      var href = decodeHtmlText(am[1]); var title = stripHtmlTags(am[2]);
+      if (/^\/ck\/a|\/ck\/a\?/.test(href)) href = decodeBingLink('https://www.bing.com' + href);
+      href = decodeBingLink(href);
+      var host = '';
+      try { host = new URL(href).hostname.toLowerCase(); } catch (_) { return; }
+      var titleHit = /(简谱|曲谱|歌谱|钢琴谱|数字谱|电子琴谱)/.test(title);
+      var hostHit = goodHosts.some(function (d) { return host === d || host.slice(-d.length - 1) === '.' + d; });
+      if (!titleHit && !hostHit) return;
+      if (/baike\.baidu|wenku\.baidu|bilibili|douyin|zhihu|taobao|jd\.com/i.test(host)) return;
+      if (/(^|\.)jianpu\.space$/i.test(host)) return;
+      if (items.some(function (x) { return x.url === href; })) return;
+      if (items.length >= 5) return;
+      items.push({
+        kind: 'web', key: 'web:' + href, title: stripHtmlTags(title).slice(0, 40), artist: '',
+        source: '网页曲谱', sub: '在线曲谱图 · ' + host.replace(/^www\./, ''),
+        url: href, site: host,
+      });
+    });
+    return items;
+  }
+  async function runOnlineSearch(query) {
+    var tasks = [
+      withTimeout(jpSpaceSearch(query), 11000, []),
+      withTimeout(bitMidiSearch(query), 9000, []),
+      withTimeout(bingSheetSearch(query), 9000, []),
+    ];
+    var out = await Promise.all(tasks);
+    return { jianpu: out[0] || [], midi: out[1] || [], web: out[2] || [] };
+  }
+  function doOnlineSearchFromInput() {
+    var input = GS.root && $('#gs-osearch-input', GS.root);
+    doOnlineSearch(input ? input.value : '');
+  }
+  async function doOnlineSearch(query) {
+    query = String(query == null ? '' : query).trim();
+    if (!query) { toast('请输入歌名或曲名，例如：青花瓷', 'error'); return; }
+    var st = GS.onlineSearch;
+    st.busy = true; st.query = query; st.results = []; st.error = ''; st.viewer = null; st.loadedKey = ''; st.autoLoaded = false;
+    st.status = '正在联网自动搜谱：「' + query + '」…（简谱空间 · BitMidi · 网页曲谱）';
+    renderOnlineSearch();
+    var got;
+    try {
+      got = await runOnlineSearch(query);
+    } catch (err) {
+      got = { jianpu: [], midi: [], web: [] };
+      st.error = (err && err.message) || '网络请求失败';
+    }
+    var results = [].concat(got.jianpu || [], got.midi || [], got.web || []);
+    // 去重
+    var seen = {}; results = results.filter(function (r) { if (seen[r.key]) return false; seen[r.key] = true; return true; });
+    st.results = results; st.busy = false;
+    var parts = [];
+    if (got.jianpu && got.jianpu.length) parts.push('简谱空间 ' + got.jianpu.length);
+    if (got.midi && got.midi.length) parts.push('BitMidi ' + got.midi.length);
+    if (got.web && got.web.length) parts.push('网页曲谱 ' + got.web.length);
+    if (results.length) {
+      st.status = '找到 ' + results.length + ' 条结果' + (parts.length ? '（' + parts.join(' · ') + '）' : '') + '，正在自动载入最佳匹配…';
+      renderOnlineSearch();
+      var first = results.filter(function (r) { return r.kind === 'jianpu'; })[0] || results.filter(function (r) { return r.kind === 'midi'; })[0] || results[0];
+      if (first) await loadOnlineResult(first, true);
+    } else {
+      st.status = st.error ? ('在线搜谱失败：' + st.error + '。可点「打开网页搜谱」用浏览器查找。') : ('未找到「' + query + '」的可演奏数字谱，可试试更短的歌名或英文名，或打开网页搜谱查看曲谱图。');
+      renderOnlineSearch();
+    }
+  }
+  function renderOnlineSearch() {
+    if (!GS.root) return;
+    var st = GS.onlineSearch;
+    var statusEl = $('#gs-osearch-status', GS.root);
+    var listEl = $('#gs-osearch-results', GS.root);
+    var viewEl = $('#gs-osearch-viewer', GS.root);
+    var btn = $('#gs-osearch-btn', GS.root);
+    if (btn) { btn.textContent = st.busy ? '搜谱中…' : '自动搜谱'; btn.disabled = Boolean(st.busy); }
+    if (statusEl) {
+      statusEl.hidden = !st.status;
+      statusEl.className = 'gs-osearch-status' + (st.results.length ? ' has-results' : '') + (st.error ? ' is-error' : '');
+      statusEl.textContent = st.status || '';
+      if (!st.results.length && !st.busy && st.query) {
+        statusEl.innerHTML = esc(st.status || '') + ' <button type="button" class="gs-osearch-link" data-gs="osearch-web">打开网页搜谱 ↗</button>';
+      }
+    }
+    if (listEl) {
+      if (!st.results.length) { listEl.hidden = true; listEl.innerHTML = ''; }
+      else {
+        listEl.hidden = false;
+        listEl.innerHTML = st.results.map(function (r) {
+          var badge = r.kind === 'jianpu' ? '可演奏' : (r.kind === 'midi' ? 'MIDI 转谱' : '曲谱图');
+          var cls = 'gs-osearch-item' + (r.kind === 'web' ? ' is-web' : '') + (st.loadedKey === r.key ? ' on' : '');
+          return '<button type="button" class="' + cls + '" data-gs="osearch-pick" data-key="' + esc(r.key) + '"' + (st.busy ? ' disabled' : '') + '>' +
+            '<span class="gs-osearch-badge">' + esc(r.source) + '</span>' +
+            '<span class="gs-osearch-main"><b>' + esc(r.title) + '</b><em>' + esc(r.sub || badge) + '</em></span>' +
+            '<span class="gs-osearch-kind">' + esc(badge) + '</span></button>';
+        }).join('');
+      }
+    }
+    if (viewEl) {
+      if (!st.viewer) { viewEl.hidden = true; viewEl.innerHTML = ''; }
+      else {
+        viewEl.hidden = false;
+        viewEl.innerHTML = '<div class="gs-osearch-viewer-head"><b>' + esc(st.viewer.title || '在线曲谱') + '</b><span>' + esc(st.viewer.source || '') + '</span>' +
+          '<span class="gs-osearch-viewer-actions"><button type="button" class="gs-mini-btn" data-gs="osearch-open-url" data-url="' + esc(st.viewer.url || '') + '">打开原网页 ↗</button>' +
+          '<button type="button" class="gs-mini-btn" data-gs="osearch-close-viewer">关闭预览</button></span></div>' +
+          '<div class="gs-osearch-viewer-img"><img src="' + st.viewer.dataUrl + '" alt="在线曲谱图"></div>';
+      }
+    }
+  }
+  function addOnlineScore(sc, key, item) {
+    sc.imported = true; sc.origin = 'online'; sc.sourceUrl = item.pageUrl || item.url || '';
+    GS.imported = (GS.imported || []).filter(function (x) { return x.sourceUrl !== sc.sourceUrl; });
+    GS.imported.push(sc);
+    writeStore(STORE_KEYS.scores, GS.imported);
+    rebuildScores();
+    var idx = -1;
+    for (var i = 0; i < SCORES.length; i++) if (SCORES[i].title === sc.title && SCORES[i].sourceUrl === sc.sourceUrl) idx = i;
+    if (idx < 0) idx = SCORES.length - 1;
+    GS.scoreIdx = idx;
+    stopScoreDemo(true); stopFollow(true);
+    setScoreImportOpen(false);
+    setSubPage('score');
+    GS.scoreIdx = idx;
+    renderScore();
+    GS.onlineSearch.loadedKey = key;
+  }
+  function jpNotationToScore(rawText, item) {
+    var raw = String(rawText || '').replace(/\r/g, '');
+    var key = '1=C';
+    var km = raw.match(/\/key\s*\(\s*([A-Ga-g][#b♯♭]?)/);
+    if (km) key = '1=' + km[1].toUpperCase();
+    var tempo = 0;
+    var tm = raw.match(/(?:ｂｐｍ|bpm)\s*(\d{2,3})/i);
+    if (tm) tempo = parseInt(tm[1], 10);
+    var lines = [];
+    raw.split('\n').forEach(function (line) {
+      var s = line.trim();
+      if (!s) return;
+      if (/^L\s*[:：]/i.test(s)) return;
+      if (/^\/key/i.test(s) || /^(?:ｂｐｍ|bpm)/i.test(s)) return;
+      s = s.replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); });
+      s = s.replace(/[Ａ-Ｚａ-ｚ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); });
+      s = s.replace(/[’′]/g, "'").replace(/[，]/g, ',').replace(/[／]/g, '_').replace(/[–—−]/g, '-');
+      s = s.replace(/[^0-9',._|\-\s]/g, ' ');
+      if (/[0-7]/.test(s)) lines.push(s.replace(/\s+/g, ' ').trim());
+    });
+    var notation = lines.join(' | ');
+    if (!/[0-7]/.test(notation)) throw new Error('该曲目暂未收录可解析的数字简谱');
+    var text = '标题: ' + String(item.title || '在线乐谱').replace(/[\r\n]/g, ' ').slice(0, 30) + '\n' +
+      '副标题: 在线谱 · 简谱空间' + (item.artist ? ' · ' + item.artist : '') + '\n' +
+      '调: ' + key + '\n速度: ' + (tempo || 88) + '\n音色: piano\n' + notation;
+    var sc = parseJianpu(text);
+    sc.sub = ('在线谱 · 简谱空间' + (item.artist ? ' · ' + item.artist : '')).slice(0, 40);
+    sc.sourceUrl = item.url;
+    sc.origin = 'online';
+    return sc;
+  }
+  async function loadJpSpaceItem(item) {
+    var html = await sheetFetchText('https://jianpu.space/zh-tw/songList/' + item.id);
+    var m = html.match(/<div[^>]+id="jianpuOut"[^>]*>([\s\S]*?)<\/div>/i);
+    if (!m) throw new Error('未在简谱空间页面找到简谱内容');
+    var raw = m[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
+    raw = decodeHtmlText(raw);
+    var sc = jpNotationToScore(raw, item);
+    sc.id = 'net-jp-' + item.id.slice(-10) + '-' + Date.now().toString(36);
+    return sc;
+  }
+  // ---- MIDI → 简谱 自动转换 ----
+  function parseMidiToScore(bytes, item) {
+    if (!bytes || bytes.length < 14) throw new Error('MIDI 文件为空');
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var pos = 0;
+    function tag(p) { return String.fromCharCode(bytes[p], bytes[p + 1], bytes[p + 2], bytes[p + 3]); }
+    function u16(p) { return (bytes[p] << 8) | bytes[p + 1]; }
+    function u32(p) { return ((bytes[p] << 24) | (bytes[p + 1] << 16) | (bytes[p + 2] << 8) | bytes[p + 3]) >>> 0; }
+    if (tag(0) !== 'MThd') throw new Error('不是有效的 MIDI 文件');
+    var hlen = u32(4); pos = 8;
+    var format = u16(pos); var ntrks = u16(pos + 2); var division = u16(pos + 4);
+    pos = 8 + hlen;
+    if (division & 0x8000) throw new Error('不支持 SMPTE 时间格式的 MIDI');
+    var tpb = division || 480;
+    var tempoEvents = []; var tracks = [];
+    function readVarLen() {
+      var v = 0, b;
+      do { b = bytes[pos++]; v = (v << 7) | (b & 0x7f); } while (b & 0x80 && pos < bytes.length);
+      return v;
+    }
+    for (var t = 0; t < ntrks && pos + 8 <= bytes.length; t++) {
+      var id = tag(pos); pos += 4; var len = u32(pos); pos += 4; var end = Math.min(bytes.length, pos + len);
+      if (id !== 'MTrk') { pos = end; continue; }
+      var tick = 0; var running = 0; var events = []; var ons = {}; var trName = '';
+      while (pos < end - 1) {
+        var delta = readVarLen(); tick += delta;
+        var status = bytes[pos++];
+        if (status < 0x80) { pos--; status = running; } else { running = status; }
+        if (status === 0xFF) {
+          var mtype = bytes[pos++]; var mlen = readVarLen(); var ds = pos;
+          if (mtype === 0x51 && mlen === 3) { tempoEvents.push({ tick: tick, us: (bytes[pos] << 16) | (bytes[pos + 1] << 8) | bytes[pos + 2] }); }
+          if (mtype === 0x03 && mlen > 0) { try { trName = new TextDecoder('utf-8').decode(bytes.subarray(pos, pos + Math.min(mlen, 60))); } catch (_) { trName = ''; } }
+          pos += mlen; continue;
+        }
+        if (status === 0xF0 || status === 0xF7) { var sl = readVarLen(); pos += sl; continue; }
+        var hi = status & 0xF0; var ch = status & 0x0F;
+        if (hi === 0xC0 || hi === 0xD0) { pos += 1; continue; }
+        var d1 = bytes[pos++]; var d2 = bytes[pos++];
+        if (hi === 0x90 && d2 > 0) {
+          if (ch !== 9) { if (!ons[ch]) ons[ch] = {}; ons[ch][d1] = { tick: tick, vel: d2 }; }
+        } else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) {
+          if (ch !== 9 && ons[ch] && ons[ch][d1]) {
+            var on = ons[ch][d1];
+            if (tick > on.tick) events.push({ tick: on.tick, dur: tick - on.tick, midi: d1, vel: on.vel, ch: ch });
+            delete ons[ch][d1];
+          }
+        }
+      }
+      pos = end;
+      tracks.push({ events: events, name: trName });
+    }
+    tempoEvents.sort(function (a, b) { return a.tick - b.tick; });
+    var firstTempo = tempoEvents.length ? tempoEvents[0].us : 500000;
+    var bpm = Math.max(45, Math.min(180, Math.round(60000000 / firstTempo)));
+    // 选主旋律轨：音符多、单声部、平均音高较高者优先
+    var best = null;
+    tracks.forEach(function (tr) {
+      var evs = tr.events.filter(function (e) { return e.midi >= 48 && e.midi <= 100; });
+      if (evs.length < 6) return;
+      evs.sort(function (a, b) { return a.tick - b.tick || b.midi - a.midi; });
+      var mono = 0;
+      for (var i = 1; i < evs.length; i++) if (evs[i].tick >= evs[i - 1].tick + evs[i - 1].dur * 0.5) mono++;
+      var avg = evs.reduce(function (a, e) { return a + e.midi; }, 0) / evs.length;
+      var score = evs.length * 0.6 + (mono / evs.length) * 60 + avg * 0.5 + (/melody|lead|vocal|voice|piano|主旋/i.test(tr.name) ? 30 : 0);
+      if (!best || score > best.score) best = { score: score, events: evs };
+    });
+    if (!best) throw new Error('MIDI 中未找到可用的旋律轨');
+    // 合并同一时刻的和弦：保留最高音；单音化
+    var melody = [];
+    best.events.forEach(function (e) {
+      var last = melody[melody.length - 1];
+      if (last && e.tick - last.tick < Math.max(12, tpb * 0.06)) { if (e.midi > last.midi) { last.midi = e.midi; } return; }
+      melody.push({ tick: e.tick, dur: e.dur, midi: e.midi });
+    });
+    var DEG_FOR_PC = [1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6, 7];
+    var notes = [];
+    var prevEnd = 0; var prevBeat = 0;
+    melody.slice(0, 420).forEach(function (e) {
+      var startBeat = e.tick / tpb;
+      var durBeat = e.dur / tpb;
+      if (startBeat - prevEnd > 0.001) {
+        var gap = Math.min(4, startBeat - prevEnd);
+        if (gap >= 0.5) notes.push([0, Math.max(0.25, Math.round(gap * 4) / 4), 0]);
+      }
+      var beats = Math.round(Math.max(0.25, Math.min(4, durBeat)) * 4) / 4;
+      var pc = ((e.midi % 12) + 12) % 12;
+      var oct = Math.floor((e.midi - 48) / 12);
+      notes.push([DEG_FOR_PC[pc], beats, oct]);
+      prevEnd = startBeat + beats;
+    });
+    if (notes.length < 3) throw new Error('MIDI 旋律过短');
+    var title = String(item.title || 'MIDI 乐谱').replace(/\.mid$/i, '').slice(0, 30);
+    var nameAll = title + ' ' + (best.events.name || '');
+    var timbre = /古筝|guzheng/i.test(nameAll) ? 'guzheng' : (/古琴|guqin/i.test(nameAll) ? 'guqin' : (/二胡|erhu/i.test(nameAll) ? 'erhu' : (/笛|flute/i.test(nameAll) ? 'flute' : (/钟|chime|bell/i.test(nameAll) ? 'chime' : 'piano'))));
+    var sc = {
+      id: 'net-midi-' + item.id + '-' + Date.now().toString(36), title: title, sub: '在线 MIDI 自动转简谱 · BitMidi',
+      key: '1=C', root: keyRootOf('1=C'), tempo: bpm, timbre: timbre, notes: notes,
+      imported: true, origin: 'online', sourceUrl: item.pageUrl || item.url || '',
+    };
+    return prepScore(sc);
+  }
+  async function loadMidiItem(item) {
+    var r = await sheetFetch(item.url, { binary: true });
+    if (!r.base64) throw new Error('MIDI 下载失败');
+    var bytes = base64ToBytes(r.base64);
+    return parseMidiToScore(bytes, item);
+  }
+  function extractScoreImageUrls(html, baseUrl) {
+    var found = [];
+    var seen = {};
+    function push(u, alt, cls, basePri) {
+      if (!u) return;
+      u = decodeHtmlText(String(u).trim());
+      if (!u || /^data:/i.test(u)) return;
+      try { u = new URL(u, baseUrl).toString(); } catch (_) { return; }
+      if (!/^https?:/i.test(u)) return;
+      var hay = (u + ' ' + (alt || '') + ' ' + (cls || '')).toLowerCase();
+      if (/(\/assets\/|static\/|logo|icon|avatar|qrcode|banner|favicon|yousheng|shouye|diancai|download|jubao|changping|indexfx|lazyload|placeholder|spacer)/i.test(hay)) return;
+      var pri = basePri || 0;
+      if (/(jianpu|qupu|jianpudq|score|sheet|userup|\/uploads?\/|image\.jianpujia|\/file\/sheet\/)/i.test(hay)) pri += 30;
+      if (/(曲谱|简谱|歌谱|score|sheet)/i.test((alt || '') + ' ' + (cls || ''))) pri += 25;
+      if (pri <= 0) return;
+      if (seen[u]) return;
+      seen[u] = true;
+      found.push({ u: u, pri: pri });
+    }
+    var og = html.match(/<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:image["']/i);
+    if (og) push(og[1], '', '', 40);
+    var re = /<img\b[^>]*>/gi; var m;
+    while ((m = re.exec(html))) {
+      var tag = m[0];
+      var sm = tag.match(/(?:data-original|data-src|src)\s*=\s*["']([^"']+)["']/i);
+      if (!sm) continue;
+      var alt = (tag.match(/alt\s*=\s*["']([^"']*)["']/i) || [])[1] || '';
+      var cls = (tag.match(/class\s*=\s*["']([^"']*)["']/i) || [])[1] || '';
+      push(sm[1], alt, cls, 5);
+    }
+    found.sort(function (a, b) { return b.pri - a.pri; });
+    return found.slice(0, 5).map(function (x) { return x.u; });
+  }
+  async function loadWebResult(item) {
+    var html = await sheetFetchText(item.url);
+    var imgs = extractScoreImageUrls(html, item.url);
+    if (!imgs.length) throw new Error('未在该网页找到曲谱图片');
+    var lastErr = null;
+    for (var i = 0; i < Math.min(imgs.length, 3); i++) {
+      try {
+        var dataUrl = await sheetFetchDataUrl(imgs[i]);
+        GS.onlineSearch.viewer = { title: item.title, source: item.source + ' · ' + (item.site || ''), dataUrl: dataUrl, url: item.url, imageUrl: imgs[i] };
+        GS.onlineSearch.loadedKey = item.key;
+        return true;
+      } catch (err) { lastErr = err; }
+    }
+    // 图片跨域失败时，尝试直接作为图片地址显示（可能受防盗链限制）
+    GS.onlineSearch.viewer = { title: item.title, source: item.source + ' · ' + (item.site || ''), dataUrl: imgs[0], url: item.url, imageUrl: imgs[0] };
+    GS.onlineSearch.loadedKey = item.key;
+    return true;
+  }
+  async function loadOnlineResult(item, auto) {
+    if (!item) return;
+    var st = GS.onlineSearch;
+    st.busy = true; st.status = '正在载入 ' + item.source + '《' + item.title + '》…'; st.error = '';
+    renderOnlineSearch();
+    try {
+      if (item.kind === 'jianpu') {
+        var sc = await loadJpSpaceItem(item);
+        addOnlineScore(sc, item.key, item);
+        st.status = '已载入《' + sc.title + '》（' + sc.notes.length + ' 音）· 来源：简谱空间 · 示例与跟谱可直接使用';
+        toast('在线搜谱：已载入《' + sc.title + '》，点「示范演奏」即可试听');
+      } else if (item.kind === 'midi') {
+        var sc2 = await loadMidiItem(item);
+        addOnlineScore(sc2, item.key, item);
+        st.status = '已由 MIDI 自动转成简谱《' + sc2.title + '》（' + sc2.notes.length + ' 音 · ' + sc2.tempo + ' BPM）· 来源：BitMidi';
+        toast('在线 MIDI 已自动转为简谱《' + sc2.title + '》');
+      } else if (item.kind === 'web') {
+        await loadWebResult(item);
+        st.status = '已载入在线曲谱图《' + item.title + '》· 可在下方预览，或点「打开原网页」查看高清谱';
+        toast('已载入在线曲谱图：' + item.title);
+      }
+      st.autoLoaded = Boolean(auto);
+    } catch (err) {
+      st.error = (err && err.message) || '载入失败';
+      st.status = '载入《' + item.title + '》失败：' + st.error;
+      toast('在线搜谱载入失败：' + st.error, 'error');
+    }
+    st.busy = false;
+    renderOnlineSearch();
   }
 
   // ---- 跟谱演奏（按乐谱演奏：按高亮琴键依次弹对） ----
@@ -2488,6 +3187,20 @@
               '<label class="gs-speed">速度 <input id="gs-score-speed" type="range" min="60" max="140" value="100" step="5" aria-label="示范速度"><span id="gs-score-speed-label">1.0×</span></label>' +
             '</div>' +
           '</div>' +
+          '<div class="gs-osearch" id="gs-osearch">' +
+            '<div class="gs-osearch-bar">' +
+              '<span class="gs-osearch-ico">🌐</span>' +
+              '<input id="gs-osearch-input" type="text" autocomplete="off" spellcheck="false" placeholder="在线自动搜谱：输入歌名/曲名，如 青花瓷、茉莉花、天空之城">' +
+              '<button class="btn btn-accent btn-sm" type="button" data-gs="osearch" id="gs-osearch-btn">自动搜谱</button>' +
+              '<button class="btn btn-sm" type="button" data-gs="osearch-clear">清空</button>' +
+            '</div>' +
+            '<div class="gs-osearch-chips"><span>热门：</span>' +
+              ['青花瓷', '茉莉花', '小星星', '孤勇者', '稻香', '童年', '月亮代表我的心', '天空之城'].map(function (q) { return '<button type="button" class="gs-osearch-chip" data-gs="osearch-hot" data-q="' + q + '">' + q + '</button>'; }).join('') +
+            '</div>' +
+            '<div class="gs-osearch-status" id="gs-osearch-status" hidden></div>' +
+            '<div class="gs-osearch-results" id="gs-osearch-results" hidden></div>' +
+            '<div class="gs-osearch-viewer" id="gs-osearch-viewer" hidden></div>' +
+          '</div>' +
           '<div class="gs-score-tabs" id="gs-score-tabs"></div>' +
           '<div class="gs-score-meta" id="gs-score-meta"></div>' +
           '<div class="gs-score-progress"><i></i></div>' +
@@ -2539,10 +3252,33 @@
       if (act === 'skin-custom') { setPianoSkin('custom'); return; }
       if (act === 'skin-reset') { setPianoSkin('xuan'); return; }
       if (act === 'skin-random') { randomPianoSkin(); return; }
+      if (act === 'skin-upload-trigger') { var sf = $('#gs-skin-file', root); if (sf) sf.click(); return; }
+      if (act === 'skin-upload-chip') { if (GS.skinUpload) setPianoSkin('upload'); else { var sf2 = $('#gs-skin-file', root); if (sf2) sf2.click(); } return; }
+      if (act === 'skin-upload-del') { removeUploadedSkin(); return; }
+      if (act === 'skin-upload-opacity') { cycleUploadOpacity(); return; }
       if (act === 'rec') { if (GS.rec.on) stopRecording(); else startRecording(); return; }
       if (act === 'rec-play') { replayRecording(t.dataset.id); return; }
       if (act === 'rec-wav') { exportRecordingWav(t.dataset.id); return; }
       if (act === 'rec-del') { removeRecording(t.dataset.id); return; }
+      if (act === 'osearch') { doOnlineSearchFromInput(); return; }
+      if (act === 'osearch-hot') {
+        var oi = $('#gs-osearch-input', root); if (oi) oi.value = t.dataset.q || '';
+        doOnlineSearch(t.dataset.q || ''); return;
+      }
+      if (act === 'osearch-clear') {
+        var oc = $('#gs-osearch-input', root); if (oc) oc.value = '';
+        GS.onlineSearch = { busy: false, query: '', results: [], status: '', error: '', loadedKey: '', viewer: null, autoLoaded: false };
+        renderOnlineSearch(); return;
+      }
+      if (act === 'osearch-pick') { var hit = GS.onlineSearch.results.filter(function (r) { return r.key === t.dataset.key; })[0]; if (hit) loadOnlineResult(hit); return; }
+      if (act === 'osearch-open-url') { if (api && typeof api.openExternal === 'function') api.openExternal(t.dataset.url || ''); else window.open(t.dataset.url || '', '_blank', 'noopener'); return; }
+      if (act === 'osearch-close-viewer') { GS.onlineSearch.viewer = null; renderOnlineSearch(); return; }
+      if (act === 'osearch-web') {
+        var wq = GS.onlineSearch.query || '';
+        var wurl = 'https://www.bing.com/search?q=' + encodeURIComponent(wq + ' 简谱');
+        if (api && typeof api.openExternal === 'function') api.openExternal(wurl); else window.open(wurl, '_blank', 'noopener');
+        return;
+      }
       if (act === 'score-pick') { pickScore(Number(t.dataset.idx)); return; }
       if (act === 'demo') { playScoreDemo(); return; }
       if (act === 'demo-stop') { stopScoreDemo(); return; }
@@ -2615,8 +3351,21 @@
       }
       if (el.id === 'gs-metro-bpm') { setMetronomeBpm(el.value); return; }
       if (el.dataset && el.dataset.gsSkin) {
-        if (!GS.skinCustom) GS.skinCustom = sanitizeSkinPalette(activeSkinPalette());
         var tk = el.dataset.gsSkin;
+        if (el.dataset.skinTarget === 'upload' && GS.skinUpload) {
+          if (!GS.skinUpload.palette) GS.skinUpload.palette = sanitizeSkinPalette(activeSkinPalette());
+          if (Object.prototype.hasOwnProperty.call(GS.skinUpload.palette, tk)) {
+            GS.skinUpload.palette[tk] = normalizeHex(el.value, GS.skinUpload.palette[tk]);
+            GS.pianoSkin = 'upload';
+            writeStore(STORE_KEYS.pianoSkinUpload, GS.skinUpload);
+            writeStore(STORE_KEYS.pianoSkin, 'upload');
+            applyPianoSkin();
+            var hexLab2 = $('[data-hex-for="' + tk + '"]', root);
+            if (hexLab2) hexLab2.textContent = GS.skinUpload.palette[tk];
+          }
+          return;
+        }
+        if (!GS.skinCustom) GS.skinCustom = sanitizeSkinPalette(activeSkinPalette());
         if (Object.prototype.hasOwnProperty.call(GS.skinCustom, tk)) {
           GS.skinCustom[tk] = normalizeHex(el.value, GS.skinCustom[tk]);
           GS.pianoSkin = 'custom';
@@ -2640,6 +3389,12 @@
         seekFraction(Number(el.value) / 1000);
         return;
       }
+      if (el.id === 'gs-skin-file') {
+        var sfile = el.files && el.files[0];
+        if (sfile) uploadSkinFile(sfile);
+        try { el.value = ''; } catch (_) {}
+        return;
+      }
       if (el.id === 'gs-score-file') {
         var file = el.files && el.files[0];
         if (!file) return;
@@ -2659,6 +3414,10 @@
       if (e.target && e.target.id === 'gs-search-input' && e.key === 'Enter') {
         e.preventDefault();
         doSearchFromInput();
+      }
+      if (e.target && e.target.id === 'gs-osearch-input' && e.key === 'Enter') {
+        e.preventDefault();
+        doOnlineSearchFromInput();
       }
     });
     // 歌词点击跳转
@@ -2839,7 +3598,7 @@
       startRecording: startRecording, stopRecording: stopRecording,
       exportRecordingWav: exportRecordingWav, pickScore: pickScore,
       parseLrc: parseLrc, parseJianpu: parseJianpu,
-      importScoreText: importScoreText, deleteCurrentImported: deleteCurrentImported,
+      importScoreText: importScoreText, deleteCurrentImported: deleteCurrentImported, uploadSkinFile: uploadSkinFile, removeUploadedSkin: removeUploadedSkin, paletteFromImageCanvas: paletteFromImageCanvas, doOnlineSearch: doOnlineSearch, loadOnlineResult: loadOnlineResult, parseMidiToScore: parseMidiToScore, jpNotationToScore: jpNotationToScore,
       toggleFav: toggleFav, toggleLyricsFold: toggleLyricsFold, setSubPage: setSubPage,
       startFollow: startFollow, stopFollow: stopFollow, followOnNote: followOnNote,
       toggleMetronome: toggleMetronome, setMetronomeBpm: setMetronomeBpm, playChord: playChord,

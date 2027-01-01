@@ -1805,6 +1805,63 @@ public class MainActivity extends Activity {
         return o.toString();
     }
 
+    // ---- 在线搜谱代理（公开曲谱站 / 搜索引擎 / MIDI 曲库） ----
+    private static boolean isSheetHost(String host) {
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        if (isMusicHost(host)) return true;
+        String[] suffixes = { "jianpu.space", "bing.com", "bitmidi.com", "jianpu.cn", "jianpujia.com",
+                "cangqiang.com.cn", "milianshe.cn", "lupipi.com", "soujianpu.com", "cnjpw.net",
+                "xinyuepu.com", "qupu.wang", "jianpuw.com", "gepuwang.net", "gangqinpu.com", "tan8.com", "91qupu.com" };
+        for (String d : suffixes) {
+            if (host.equals(d) || host.endsWith("." + d)) return true;
+        }
+        return false;
+    }
+
+    private static HttpURLConnection sheetOpen(String urlStr, int redirects) throws Exception {
+        if (redirects > 5) throw new IOException("重定向次数过多");
+        URL u = new URL(urlStr);
+        String proto = u.getProtocol();
+        if (!"https".equalsIgnoreCase(proto) && !"http".equalsIgnoreCase(proto)) throw new IOException("不支持的协议");
+        if (!isSheetHost(u.getHost())) throw new IOException("不支持的曲谱来源：" + u.getHost());
+        if ("http".equalsIgnoreCase(proto)) {
+            u = new URL("https", u.getHost(), u.getPort() == -1 ? 443 : u.getPort(), u.getFile());
+        }
+        HttpURLConnection conn = (HttpURLConnection) u.openConnection();
+        conn.setInstanceFollowRedirects(false);
+        conn.setConnectTimeout(12000);
+        conn.setReadTimeout(20000);
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36");
+        conn.setRequestProperty("Accept", "*/*");
+        conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.6");
+        enableMusicTls(conn);
+        int code = conn.getResponseCode();
+        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+            String loc = conn.getHeaderField("Location");
+            conn.disconnect();
+            if (loc == null || loc.isEmpty()) throw new IOException("重定向缺少地址");
+            URL next = new URL(u, loc);
+            return sheetOpen(next.toString(), redirects + 1);
+        }
+        return conn;
+    }
+
+    private static byte[] readStreamBytes(InputStream in, int max) throws IOException {
+        try {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                if (bos.size() + n > max) throw new IOException("曲谱内容过大");
+                bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        } finally {
+            try { in.close(); } catch (Exception ignored) { /* ignore */ }
+        }
+    }
+
     private static String musicHttpGet(String urlStr) throws Exception {
         HttpURLConnection conn = musicOpen(urlStr == null ? "" : urlStr.trim(), null, 0);
         try {
@@ -2831,6 +2888,30 @@ urls.add(XIYUE_DEFAULT_URL);
         @JavascriptInterface
         public String musicDownload(String id, String name, String artist) {
             return musicDownloadFile(MainActivity.this, id, name, artist);
+        }
+
+        @JavascriptInterface
+        public String sheetFetch(String url, boolean binary) {
+            JSONObject out = new JSONObject();
+            try {
+                HttpURLConnection conn = sheetOpen(url == null ? "" : url.trim(), 0);
+                try {
+                    int code = conn.getResponseCode();
+                    if (code >= 400) throw new IOException("曲谱网站返回 " + code);
+                    String ct = conn.getContentType();
+                    if (ct == null) ct = "";
+                    byte[] data = readStreamBytes(conn.getInputStream(), 6 * 1024 * 1024);
+                    out.put("ok", true);
+                    out.put("contentType", ct);
+                    if (binary) out.put("base64", Base64.encodeToString(data, Base64.NO_WRAP));
+                    else out.put("text", new String(data, StandardCharsets.UTF_8));
+                } finally {
+                    try { conn.disconnect(); } catch (Exception ignored) { /* ignore */ }
+                }
+            } catch (Exception e) {
+                try { out.put("error", e == null ? "曲谱请求失败" : (e.getMessage() == null ? e.toString() : e.getMessage())); } catch (Exception ignored) { /* ignore */ }
+            }
+            return out.toString();
         }
 
         // ---- 高山流水 · 安卓后台听歌（前台服务 + 系统 MediaPlayer） ----

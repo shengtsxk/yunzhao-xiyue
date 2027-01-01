@@ -163,9 +163,54 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
             reply(store.openDir())
         case "setUrl":
             reply(store.setUrl(payload["url"] as? String ?? ""))
+        case "sheetFetch":
+            let urlStr = (payload["url"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let binary = (payload["binary"] as? Bool) ?? false
+            guard let u = URL(string: urlStr), let scheme = u.scheme?.lowercased(), (scheme == "https" || scheme == "http"), let host = u.host?.lowercased(), ViewController.isSheetHost(host) else {
+                reply(["error": "不支持的曲谱来源"])
+                return
+            }
+            var req = URLRequest(url: u)
+            req.timeoutInterval = 16
+            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+            req.setValue("zh-CN,zh;q=0.9,en;q=0.6", forHTTPHeaderField: "Accept-Language")
+            URLSession.shared.dataTask(with: req) { data, resp, err in
+                if let err = err {
+                    reply(["error": err.localizedDescription])
+                    return
+                }
+                guard let d = data, !d.isEmpty else {
+                    reply(["error": "曲谱网站返回为空"])
+                    return
+                }
+                if d.count > 6 * 1024 * 1024 {
+                    reply(["error": "曲谱内容过大"])
+                    return
+                }
+                let mime = resp?.mimeType ?? (binary ? "image/jpeg" : "text/html")
+                var out: [String: Any] = ["ok": true, "contentType": mime]
+                if binary {
+                    out["base64"] = d.base64EncodedString()
+                } else {
+                    out["text"] = String(data: d, encoding: .utf8) ?? ""
+                }
+                reply(out)
+            }.resume()
         default:
             reply(["error": "未知操作"])
         }
+    }
+
+    static func isSheetHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        if h == "163.com" || h.hasSuffix(".163.com") || h == "126.net" || h.hasSuffix(".126.net") {
+            return true
+        }
+        let suffixes = ["jianpu.space", "bing.com", "bitmidi.com", "jianpu.cn", "jianpujia.com", "cangqiang.com.cn", "milianshe.cn", "lupipi.com", "soujianpu.com", "cnjpw.net", "xinyuepu.com", "qupu.wang", "jianpuw.com", "gepuwang.net", "gangqinpu.com", "tan8.com", "91qupu.com"]
+        for d in suffixes {
+            if h == d || h.hasSuffix("." + d) { return true }
+        }
+        return false
     }
 
     static func jsString(_ value: String) -> String? {

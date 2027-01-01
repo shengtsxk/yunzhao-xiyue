@@ -1002,6 +1002,49 @@ handle('music:api', async ({ url } = {}) => {
   try { return JSON.parse(text); } catch { throw new Error('音乐接口返回了无法解析的内容'); }
 });
 
+// ---------------------------------------------------------------------------
+// 高山流水 · 在线搜谱 / 曲谱图代理（仅放行公开曲谱、搜索与曲库域名）
+// ---------------------------------------------------------------------------
+const SHEET_HOST_SUFFIXES = [
+  'jianpu.space', 'bing.com', 'bitmidi.com', 'jianpu.cn', 'jianpujia.com', 'cangqiang.com.cn',
+  'milianshe.cn', 'lupipi.com', 'soujianpu.com', 'cnjpw.net', 'xinyuepu.com', 'qupu.wang',
+  'jianpuw.com', 'gepuwang.net', 'gangqinpu.com', 'tan8.com', '91qupu.com',
+];
+function isSheetHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  if (!h || h === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(':')) return false;
+  return SHEET_HOST_SUFFIXES.some((d) => h === d || h.endsWith('.' + d));
+}
+handle('sheet:fetch', async ({ url, binary = false } = {}) => {
+  let u;
+  try { u = new URL(String(url || '')); } catch { throw new Error('无效的曲谱地址'); }
+  if (!/^https?:$/.test(u.protocol) || !isSheetHost(u.hostname)) throw new Error('不支持的曲谱来源：' + u.hostname);
+  let res;
+  try {
+    res = await fetch(u.toString(), {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+        'Accept': binary ? 'image/avif,image/webp,image/*,*/*;q=0.8' : 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.6',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(14000),
+    });
+  } catch (err) {
+    throw new Error('曲谱网站连接失败，请检查网络后重试');
+  }
+  if (!res.ok) throw new Error(`曲谱网站返回 ${res.status}`);
+  const contentType = String(res.headers.get('content-type') || '');
+  if (binary) {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 6 * 1024 * 1024) throw new Error('曲谱图片过大');
+    return { ok: true, url: res.url, status: res.status, contentType, base64: buf.toString('base64') };
+  }
+  const text = await res.text();
+  if (text.length > 2600000) throw new Error('曲谱页面过大');
+  return { ok: true, url: res.url, status: res.status, contentType, text };
+});
+
 const MUSIC_STREAM_HOST = /(^|\.)(music\.126\.net|music\.163\.com)$/i;
 function musicProxyUrl(httpsUrl) {
   return 'moyunmusic://stream?u=' + encodeURIComponent(httpsUrl);

@@ -353,8 +353,10 @@ test('争雄改版：与剧本同图同法、默认唐朝舆图、实时自由�
   assert.match(game, /function capitalMapFor\(S\)/);
   assert.match(game, /都 · \$\{it\.cap\}/);
   // 音频：国风背景乐与音效
-  assert.match(game, /WebAudio 合成背景乐/);
-  assert.match(game, /function audioBgmTick\(\)/);
+  assert.match(game, /WebAudio 实时合成/);
+  assert.match(game, /const AUDIO_TRACKS = \[/);
+  assert.match(game, /function audioTrackTick\(\)/);
+  assert.match(game, /function audioLead\(dest, when, freq, dur, vol, inst\)/);
   assert.match(game, /function audioSfx\(kind\)/);
   assert.match(game, /G\.playSfx = audioSfx/);
   assert.match(game, /国风音乐/);
@@ -431,6 +433,83 @@ test('自由实时决策：无回合制、年月日流转、慢节奏 AI、唐�
   // 银两重定
   assert.match(game, /bridge: \{ name: '修桥', cost: 120, food: 30 \}/);
   assert.match(game, /costG: Math\.round\(add \* 2\), costF: Math\.round\(add \* 1\.2\)/);
+});
+
+test('游戏音频 v2：五首国风配乐、音量与曲目面板、战事音效；钢琴皮肤上传；在线自动搜谱（简谱空间/BitMidi/网页曲谱）', () => {
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  // ---- 游戏音频：多曲目合成、音量、曲目切换、音效 ----
+  assert.match(game, /name: '盛世·长安'/);
+  assert.match(game, /name: '金戈·铁马'/);
+  assert.match(game, /AUDIO_CFG_KEY = 'moyun\.ca\.audioCfg\.v2'/);
+  assert.match(game, /function audioDesiredTrack\(\)/);
+  assert.match(game, /function audioSetTrack\(id\)/);
+  assert.match(game, /function audioSetVol\(kind, v\)/);
+  assert.match(game, /function audioOpenPanel\(\)/);
+  assert.match(game, /m\.t === 'audio'/);
+  assert.match(game, /国风音律 · 游戏音频/);
+  assert.match(game, /音效试听/);
+  assert.match(game, /audioPlay|audioDrum\(|audioLead\(/);
+  assert.match(game, /G\.audioSetTrack = audioSetTrack/);
+  assert.match(game, /G\.audioGetState = /);
+  for (const sfx of ['recruit', 'policy', 'tax', 'capture', 'lost', 'heal', 'march']) assert.match(game, new RegExp("'" + sfx + "'"));
+  // 菜单与大厅也能打开音频面板（滚动循环绘制 drawModal）
+  assert.match(game, /if \(G\.screen === 'menu'\) \{ drawMenu\(G\.time\); if \(G\.modal\) drawModal\(G\.time\); \}/);
+  // ---- 钢琴自定义皮肤上传 ----
+  assert.match(gs, /pianoSkinUpload: 'moyun\.gs\.pianoSkinUpload'/);
+  assert.match(gs, /function sanitizeSkinUpload\(obj\)/);
+  assert.match(gs, /function uploadSkinFile\(file\)/);
+  assert.match(gs, /function paletteFromImageCanvas\(cv\)/);
+  assert.match(gs, /function removeUploadedSkin\(\)/);
+  assert.match(gs, /function cycleUploadOpacity\(\)/);
+  assert.match(gs, /id="gs-skin-file"/);
+  assert.match(gs, /data-gs="skin-upload-trigger"/);
+  assert.match(gs, /data-gs="skin-upload-chip"/);
+  assert.match(gs, /data-gs="skin-upload-del"/);
+  assert.match(gs, /data-gs="skin-upload-opacity"/);
+  assert.match(gs, /gs-skin-upload-box/);
+  assert.match(gs, /has-skin-bg/);
+  assert.match(css, /\.gs-skin-upload-box/);
+  assert.match(css, /\.gs-piano-scroll\.has-skin-bg/);
+  // ---- 在线自动搜谱 ----
+  assert.match(gs, /id="gs-osearch"/);
+  assert.match(gs, /id="gs-osearch-input"/);
+  assert.match(gs, /data-gs="osearch"/);
+  assert.match(gs, /function doOnlineSearch\(query\)/);
+  assert.match(gs, /function renderOnlineSearch\(\)/);
+  assert.match(gs, /async function loadOnlineResult\(item, auto\)/);
+  assert.match(gs, /async function jpSpaceSearch\(query\)/);
+  assert.match(gs, /async function bitMidiSearch\(query\)/);
+  assert.match(gs, /async function bingSheetSearch\(query\)/);
+  assert.match(gs, /function jpNotationToScore\(rawText, item\)/);
+  assert.match(gs, /function parseMidiToScore\(bytes, item\)/);
+  assert.match(gs, /function extractScoreImageUrls\(html, baseUrl\)/);
+  assert.match(gs, /async function loadJpSpaceItem\(item\)/);
+  assert.match(gs, /async function loadMidiItem\(item\)/);
+  assert.match(gs, /async function loadWebResult\(item\)/);
+  assert.match(gs, /jianpu\.space\/zh-tw\/songList/);
+  assert.match(gs, /bitmidi\.com\/uploads/);
+  assert.match(gs, /data-gs="osearch-pick"/);
+  assert.match(gs, /gs-osearch-viewer/);
+  assert.match(css, /\.gs-osearch-item/);
+  assert.match(css, /\.gs-osearch-viewer-img img/);
+  // ---- 代理与原生桥 ----
+  const main = fs.readFileSync(path.join(root, 'src/main/main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(root, 'src/main/preload.js'), 'utf8');
+  const bridge = fs.readFileSync(path.join(root, 'src/renderer/bridge.js'), 'utf8');
+  const java = fs.readFileSync(path.join(root, 'platforms/android/src/com/inkverse/moyun/MainActivity.java'), 'utf8');
+  assert.match(main, /handle\('sheet:fetch'/);
+  assert.match(main, /SHEET_HOST_SUFFIXES/);
+  assert.match(preload, /'sheet:fetch'/);
+  assert.match(bridge, /sheet: \{/);
+  assert.match(bridge, /androidNative\.sheetFetch/);
+  assert.match(java, /public String sheetFetch\(String url, boolean binary\)/);
+  assert.match(java, /isSheetHost\(/);
+  assert.match(java, /sheetOpen\(/);
+  const swift = fs.readFileSync(path.join(root, 'platforms/ios/MoyunLauncher/ViewController.swift'), 'utf8');
+  assert.match(swift, /case "sheetFetch":/);
+  assert.match(swift, /static func isSheetHost/);
+  assert.match(bridge, /iosCall\('sheetFetch'/);
 });
 
 test('独立 GitHub 项目：云昭·曦月热更与发布地址指向 shengtsxk/yunzhao-xiyue', () => {
