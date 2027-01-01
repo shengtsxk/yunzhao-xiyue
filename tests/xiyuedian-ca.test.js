@@ -25,7 +25,8 @@ test('剧本模式：六个朝代剧本、胜利目标与沙盘操作齐全', ()
   for (const s of ['横扫六合', '凿空西域', '开元盛世', '靖康烽烟', '永乐盛景', '群雄逐鹿']) assert.match(game, new RegExp(s));
   assert.match(game, /胜利目标/);
   assert.match(game, /行动点/);
-  assert.match(game, /结束本回合/);
+  assert.match(game, /实时自由 · 无回合/);
+  assert.equal(game.includes('结束本回合'), false);
   assert.match(game, /劝农/);
   assert.match(game, /施政/);
   assert.match(game, /scCheck\(G\)/);
@@ -204,9 +205,11 @@ test('1.6.2 / 游戏 2.4：全屏可拖拽缩放地图、城市可实际占领',
   // 城市状态随剧本初始化
   const m = game.match(/const cOwn = new Array\(CITIES\.length\);/);
   assert.ok(m);
-  // 选中城 + 相邻敌城 → 攻取弹窗
-  assert.match(game, /G\.modal = \{ t: 'cityAttack', from: S\.selCity, to: i, strat: null, page: 0 \}/);
-  assert.match(game, /点地图上我方城池选兵，再点相邻敌城占领/);
+  // 点击任意敌城 → 出现进攻按钮（不限相邻），再由按钮打开攻取弹窗
+  assert.match(game, /S\.attackTarget = i; S\.attackPick = false;/);
+  assert.match(game, /G\.modal = \{ t: 'cityAttack', from: S\.selCity, to: S\.attackTarget, strat: null, page: 0 \}/);
+  assert.match(game, /点城池选兵或选目标，再按右下「进攻」· 不限远近/);
+  assert.match(game, /function cityMarchCost\(S, from, to\)/);
 });
 
 
@@ -257,7 +260,7 @@ test('1.8.0 曦月殿：各朝代专属历史舆图与城市标注', () => {
   assert.match(game, /drawDynastyMapBase\(t, S\)/);
   assert.match(game, /const MAP_WARP_ANCHORS = \{/);
   assert.match(game, /function cityMapUV\(mapKey, nx, ny\)/);
-  assert.match(game, /const uv = cityMapUVFor\(key, i\)/);
+  assert.match(game, /const uv = cityDisplayUV\(key, i, spreadK\)/);
   assert.match(game, /scMapProjectUV\(uv\.u, uv\.v\)/);
   assert.match(game, /const MAP_FIT = \(\(\) => \{/);
   assert.match(game, /const MAP_FRAME = \{/);
@@ -383,11 +386,51 @@ test('势力疆域填色：按最近城池归属给整片陆地染上各势力�
 
 test('大征兵：每次征兵按兵源与国库一次征召大量兵员', () => {
   assert.match(game, /function scRecruitPlan\(S\)/);
-  assert.match(game, /const afford = Math\.max\(0, Math\.floor\(Math\.min\(S\.gold \/ 3\.2, S\.food \/ 2\.2\)\)\)/);
+  assert.match(game, /const afford = Math\.max\(0, Math\.floor\(Math\.min\(S\.gold \/ 2, S\.food \/ 1\.2\)\)\)/);
   assert.match(game, /const want = Math\.round\(\(avail \* 0\.15 \+ 80\) \* \(1 \+ \(S\.mod && S\.mod\.recruit/);
   assert.match(game, /const add = Math\.max\(0, Math\.min\(avail, afford, want\)\)/);
+  assert.match(game, /costG: Math\.round\(add \* 2\), costF: Math\.round\(add \* 1\.2\)/);
   assert.match(game, /大征兵：\$\{rid/);
   assert.match(game, /本次 \+\$\{rPlan\.add\}/);
+});
+
+test('自由实时决策：无回合制、年月日流转、慢节奏 AI、唐朝敌对势力、税率调整、桥梁显形与城标防重叠', () => {
+  // 实时与纪年
+  assert.match(game, /function scRealtimeFrame\(G, dt\)/);
+  assert.match(game, /function scRealtimeIncomeTick\(G, S\)/);
+  assert.match(game, /function scAiStep\(G, S\)/);
+  assert.match(game, /const RT_DAY_SEC = 1\.5;/);
+  assert.match(game, /function scAdvanceOneDay\(S\)/);
+  assert.match(game, /function scDateStr\(S\)/);
+  assert.match(game, /scDateStr\(S\)/);
+  assert.match(game, /S\.rt\.aiNext = 7 \+ Math\.random\(\) \* 5/);
+  assert.equal(game.includes("'结束本回合'"), false);
+  // 唐朝敌对势力
+  assert.match(game, /name: '安史叛军'/);
+  assert.match(game, /name: '吐蕃'/);
+  assert.match(game, /hostile: \['an', 'tubo'\]/);
+  assert.match(game, /relations\[fid\]\.status = 'war'/);
+  assert.match(game, /收复河北、辽东与陇右/);
+  // 税率调整
+  assert.match(game, /key: 'tax'/);
+  assert.match(game, /m\.t === 'tax'/);
+  assert.match(game, /税率调整 · 当前/);
+  assert.match(game, /S\.taxRate = o\.r;/);
+  // 非相邻进攻按钮与路途军费
+  assert.match(game, /进 攻 \$\{ct\[0\]\}/);
+  assert.match(game, /点击任意敌城（不限远近）/);
+  assert.match(game, /S\.attackTarget = null/);
+  assert.match(game, /const marchCost = cityMarchCost\(S, m\.from, m\.to\)/);
+  // 城标防重叠
+  assert.match(game, /function cityLayoutFor\(mapKey\)/);
+  assert.match(game, /CITY_LAYOUT_CACHE/);
+  assert.match(game, /const spreadK = clamp\(\(1\.58 - cam\.dist\) \/ 0\.58, 0, 1\)/);
+  // 修的桥在地图上显示
+  assert.match(game, /已修桥梁显形/);
+  assert.match(game, /桥 Lv\.\$\{lv\}/);
+  // 银两重定
+  assert.match(game, /bridge: \{ name: '修桥', cost: 120, food: 30 \}/);
+  assert.match(game, /costG: Math\.round\(add \* 2\), costF: Math\.round\(add \* 1\.2\)/);
 });
 
 test('独立 GitHub 项目：云昭·曦月热更与发布地址指向 shengtsxk/yunzhao-xiyue', () => {
