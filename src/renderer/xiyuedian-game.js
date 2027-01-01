@@ -1993,7 +1993,7 @@
     };
   }
   // =========================================================================
-  // 争雄 · 联机对局（与剧本同图同法：默认唐朝舆图、984 城、百策/兵法/基建；双方轮流行动）
+  // 争雄 · 联机对局（与剧本同图同法：默认唐朝舆图、984 城、百策/兵法/基建；实时自由，无回合限制）
   // =========================================================================
   function findTangScenarioIdx() {
     const i = SCENARIOS.findIndex((x) => x.id === 'tang');
@@ -2052,86 +2052,74 @@
       turnLog: [], rebelN: 0, stratLog: [], winStreak: 0, cOwn, cGar,
       duelActive: 'p', duel: { hostName: hostName || '房主', guestName: guestName || '挑战者' },
       duelStats: { p: JSON.parse(JSON.stringify(initStats)), q: JSON.parse(JSON.stringify(initStats)) },
-      log: [`争雄 · 唐朝舆图：你（${hostName || '房主'}）与对手（${guestName || '挑战者'}）各据半壁，开局兵力、白银、粮草、行动点完全相同。轮流施政用兵，先克尽对手全部城池者胜。`],
+      duelRt: { acc: 0, tick: 4 },
+      log: [`争雄 · 唐朝舆图：你（${hostName || '房主'}）与对手（${guestName || '挑战者'}）各据半壁，开局兵力、白银、粮草、行动点完全相同。实时自由对局，无回合限制：行动点自动恢复，宜速施政用兵，先克尽对手全部城池者胜。`],
     });
     return S;
   }
-  function duelCanAct(S) { return !S || !S.duel || S.duelActive === 'p'; }
-  function duelGuard(G, S) {
-    if (!S || !S.duel || S.duelActive === 'p') return true;
-    if (G && typeof G.toast === 'function') G.toast('等待对手行动…');
-    return false;
-  }
-  function duelPackSnapshot(S) {
+  function duelCanAct(S) { return true; }
+  function duelGuard(G, S) { return true; }
+  function duelPackWorld(S, G) {
+    const myCode = G && G.duel && G.duel.mode === 'guest' ? 'B' : 'A';
+    const other = myCode === 'A' ? 'B' : 'A';
+    const enc = (v) => (v === 'p' ? myCode : (v === 'q' ? other : v));
+    const regions = {};
+    for (const rid of Object.keys(S.regions)) {
+      const r = S.regions[rid];
+      regions[rid] = { owner: enc(r.owner), troops: r.troops, bridge: r.bridge, barracks: r.barracks, supply: r.supply, unrest: r.unrest };
+    }
     return {
-      turn: S.turn, maxTurns: S.maxTurns,
-      regions: JSON.parse(JSON.stringify(S.regions)),
-      factions: JSON.parse(JSON.stringify(S.factions)),
-      relations: JSON.parse(JSON.stringify(S.relations)),
-      log: (S.log || []).slice(-40), finished: !!S.finished, win: !!S.win,
-      turnLog: (S.turnLog || []).slice(-20), rebelN: S.rebelN || 0,
-      stratLog: (S.stratLog || []).slice(-8), winStreak: S.winStreak || 0,
-      cOwn: S.cOwn.slice(), cGar: S.cGar.slice(), duelActive: S.duelActive, duel: S.duel,
-      duelStats: { p: duelOwnStats(S), q: (S.duelStats && S.duelStats.q) || duelOwnStats(S) },
+      from: myCode, ts: Date.now(),
+      regions,
+      cOwn: S.cOwn.map(enc),
+      cGar: S.cGar.slice(),
+      log: (S.log || []).slice(-24),
+      stats: duelOwnStats(S),
+      oppName: myCode === 'A' ? (S.duel ? S.duel.guestName : '挑战者') : (S.duel ? S.duel.hostName : '房主'),
     };
   }
-  function duelFlipSnapshot(st) {
-    const sw = (v) => (v === 'p' ? 'q' : (v === 'q' ? 'p' : v));
-    if (!st) return st;
-    if (st.regions) for (const rid of Object.keys(st.regions)) if (st.regions[rid]) st.regions[rid].owner = sw(st.regions[rid].owner);
-    if (Array.isArray(st.cOwn)) st.cOwn = st.cOwn.map(sw);
-    st.duelActive = sw(st.duelActive);
-    if (st.duelStats) { const t = st.duelStats.p; st.duelStats.p = st.duelStats.q; st.duelStats.q = t; }
-    if (st.relations) {
-      const rp = st.relations.p; const rq = st.relations.q;
-      if (rp !== undefined || rq !== undefined) { if (rq !== undefined) st.relations.p = rq; else delete st.relations.p; if (rp !== undefined) st.relations.q = rp; else delete st.relations.q; }
-    }
-    return st;
-  }
-  function duelApplyRemote(G, st) {
-    const S = G && G.scen; if (!S || !S.duel || !st) return;
-    if (S.finished) return;
-    const prevActive = S.duelActive;
+  function duelApplyWorld(G, msg) {
+    const S = G && G.scen; if (!S || !S.duel || !msg || !msg.cOwn) return;
+    const myCode = G.duel && G.duel.mode === 'guest' ? 'B' : 'A';
+    const dec = (v) => {
+      if (v === 'A') return myCode === 'A' ? 'p' : 'q';
+      if (v === 'B') return myCode === 'B' ? 'p' : 'q';
+      return v;
+    };
     G._duelApplying = true;
-    S.turn = st.turn; S.maxTurns = st.maxTurns;
-    S.regions = st.regions || S.regions;
-    S.factions = st.factions || S.factions;
-    S.relations = st.relations || S.relations;
-    S.log = st.log || S.log; S.finished = !!st.finished; S.win = st.finished ? !st.win : false;
-    S.turnLog = st.turnLog || []; S.rebelN = st.rebelN || 0; S.stratLog = st.stratLog || []; S.winStreak = st.winStreak || 0;
-    S.cOwn = st.cOwn || S.cOwn; S.cGar = st.cGar || S.cGar;
-    S.duelActive = st.duelActive || S.duelActive;
-    S.duel = st.duel || S.duel;
-    S.duelStats = st.duelStats || S.duelStats;
-    const own = st.duelStats && st.duelStats.p;
-    if (own) {
-      S.gold = own.gold; S.goldOZ = own.goldOZ; S.food = own.food; S.morale = own.morale; S.prestige = own.prestige;
-      S.attraction = own.attraction; S.influence = own.influence; S.tech = own.tech; S.taxRate = own.taxRate;
-      S.owned = (own.owned || []).slice(); S.mod = Object.assign({}, own.mod || S.mod);
-      S.apMax = own.apMax || 2; S.ap = S.duelActive === 'p' ? S.apMax : 0;
+    const oldLogLen = (S.log || []).length;
+    if (msg.regions) {
+      for (const rid of Object.keys(msg.regions)) {
+        const src = msg.regions[rid]; const dst = S.regions[rid];
+        if (dst && src) { dst.owner = dec(src.owner); dst.troops = src.troops; dst.bridge = src.bridge; dst.barracks = src.barracks; dst.supply = src.supply; dst.unrest = src.unrest; }
+      }
     }
-    const oppName = (G.duel && G.duel.mode === 'guest') ? (S.duel.hostName || '房主') : (S.duel.guestName || '挑战者');
-    if (!S.factions.neutral) S.factions.neutral = { name: '中立诸侯', aggr: 0.04, neutral: true };
-    S.factions.q = { name: oppName, aggr: 0, human: true };
-    S.relations.q = { status: 'war', score: 0, napTurns: 0 };
-    S.selected = null; S.selCity = null;
+    S.cOwn = msg.cOwn.map(dec);
+    if (Array.isArray(msg.cGar)) S.cGar = msg.cGar.slice();
+    if (Array.isArray(msg.log) && msg.log.length) {
+      const seen = new Set(S.log || []);
+      for (const ln of msg.log) if (!seen.has(ln)) S.log.push(ln);
+      if (S.log.length > 80) S.log = S.log.slice(-80);
+    }
+    if (msg.stats) { S.duelStats = S.duelStats || {}; S.duelStats.q = msg.stats; }
+    if (msg.oppName) { S.duel.guestName = S.duel.guestName || msg.oppName; }
+    if (S.selCity != null && scCityOwner(S, S.selCity) !== 'p') S.selCity = null;
+    if (S.selected && S.regions[S.selected] && S.regions[S.selected].owner !== 'p') S.selected = null;
     G._duelApplying = false;
-    G.modal = null;
-    if (S.finished) {
-      G.modal = { t: 'end', win: !!S.win, title: S.win ? '争雄 · 一统天下' : '争雄 · 山河尽失', desc: S.win ? '你已克尽对手全部城池，问鼎天下！' : '对手已尽取你的城池，此局惜败。' };
-      if (G.playSfx) G.playSfx(S.win ? 'win' : 'lose');
-    } else if (prevActive !== 'p' && S.duelActive === 'p') {
-      if (G.toast) G.toast('轮到你了：施政、征兵、出兵，或结束回合');
-      if (G.playSfx) G.playSfx('turn');
+    const lastLog = S.log && S.log.length ? String(S.log[S.log.length - 1]) : '';
+    if (lastLog && (S.log.length !== oldLogLen || S.log.length > 1)) {
+      if (G.toast) G.toast(lastLog.length > 56 ? lastLog.slice(0, 56) + '…' : lastLog);
     }
+    if (G.playSfx) G.playSfx('select');
+    duelCheck(G);
   }
   function duelAfter(G) {
     const S = G && G.scen; if (!S || !S.duel || G._duelApplying) return;
     if (!G.duel || !G.duel.net || !G.duel.code) return;
-    const st = duelPackSnapshot(S);
+    const world = duelPackWorld(S, G);
     try {
-      if (G.duel.mode === 'host') G.duel.net.pub(`yzyx/ca/v1/${G.duel.code}/s`, { k: 'duelState', state: st, ts: Date.now() });
-      else G.duel.net.pub(`yzyx/ca/v1/${G.duel.code}/c`, { k: 'duelState', state: duelFlipSnapshot(JSON.parse(JSON.stringify(st))), ts: Date.now() });
+      if (G.duel.mode === 'host') G.duel.net.pub(`yzyx/ca/v1/${G.duel.code}/s`, { k: 'duelWorld', world, ts: Date.now() });
+      else G.duel.net.pub(`yzyx/ca/v1/${G.duel.code}/c`, { k: 'duelWorld', world, ts: Date.now() });
     } catch (_) { /* ignore */ }
   }
   function duelCheck(G) {
@@ -2142,12 +2130,11 @@
       S.finished = true; S.win = true;
       G.modal = { t: 'end', win: true, title: '争雄 · 一统天下', desc: '你已克尽对手全部城池，问鼎天下！' };
       if (G.playSfx) G.playSfx('win');
-      duelAfter(G);
+      if (!G._duelApplying) duelAfter(G);
     } else if (pN === 0) {
       S.finished = true; S.win = false;
       G.modal = { t: 'end', win: false, title: '争雄 · 山河尽失', desc: '对手已尽取你的城池，此局惜败。' };
       if (G.playSfx) G.playSfx('lose');
-      duelAfter(G);
     }
   }
   function scOwnCount(S) { return REGIONS.filter((r) => S.regions[r.id].owner === 'p').length; }
@@ -2284,7 +2271,7 @@
     } else if (type === 'bridge' || type === 'barracks' || type === 'supply') {
       scBuild(G, type);
     } else if (type === 'end') {
-      scEndTurn(G);
+      if (!S.duel) scEndTurn(G);
     }
     if (type !== 'policy' && type !== 'diplo') duelAfter(G);
     if (!S.finished) scCheck(G);
@@ -2395,6 +2382,7 @@
   function scEndTurn(G) {
     const S = G.scen;
     if (!S || S.finished) return;
+    if (S.duel) return;
     if (!duelGuard(G, S)) return;
     const n = scOwnCount(S);
     const tax = scTaxIncome(S);
@@ -2598,16 +2586,6 @@
     S.apMax = 2 + S.mod.apMax; S.ap = S.apMax;
     S.selected = null;
     scLog(S, `回合更替 · ${turnLines.join('；')}`);
-    if (S.duel) {
-      S.duelActive = S.duelActive === 'p' ? 'q' : 'p';
-      S.duelStats = S.duelStats || {};
-      S.duelStats.p = duelOwnStats(S);
-      duelCheck(G);
-      duelAfter(G);
-      if (G.playSfx) G.playSfx('turn');
-      if (!S.finished) G.turnBanner = { title: '已结束行动', lines: ['轮到对手行动，请稍候…'], ttl: 2.6 };
-      return;
-    }
     scCheck(G);
     if (S.finished) return;
     if (S.turn > S.maxTurns) { scCheck(G); return; }
@@ -3516,7 +3494,7 @@
 
       const cards = [
         { x: 150, y: 258, w: 460, h: 300, key: 'scenarioSelect', seal: '卷', title: '剧本模式', sub: '3D 华夏沙盘 · 改写历史', color: C.red, desc: '择一朝代穿越而去，化身帝王诸侯，在可旋转缩放的 3D 华夏山河沙盘上理政、征兵、施政、出兵，达成每个剧本的胜利目标。', tags: ['3D 立体沙盘', SCENARIOS.length + ' 朝剧本', '百策治国 · 三十六计'] },
-        { x: 670, y: 258, w: 460, h: 300, key: 'duelLobby', seal: '雄', title: '争雄模式', sub: '唐朝舆图 · 联机对决', color: C.blue, desc: '与剧本同图同法，默认唐朝历史舆图：984 城、百策治国、三十六计与基建内政一应俱全，只是改成可联机——匹配真人和好友开房间，双方开局资源完全相同，轮流施政用兵。', tags: ['唐朝舆图 · 984 城', '开局资源相同', '联机轮流对战'] },
+        { x: 670, y: 258, w: 460, h: 300, key: 'duelLobby', seal: '雄', title: '争雄模式', sub: '唐朝舆图 · 联机对决', color: C.blue, desc: '与剧本同图同法，默认唐朝历史舆图：984 城、百策治国、三十六计与基建内政一应俱全，只是改成实时联机——匹配真人和好友开房间，双方开局资源相同，无回合限制、高度自由。', tags: ['唐朝舆图 · 984 城', '实时自由联机', '无回合限制'] },
       ];
       for (const c of cards) {
         const hov = G.mouse.x >= c.x && G.mouse.x <= c.x + c.w && G.mouse.y >= c.y && G.mouse.y <= c.y + c.h;
@@ -3664,6 +3642,41 @@
     function sc2RegionWorld(r, px, py) {
       return [(r.nx - 0.5) * S3_W + (px - r.x) * (S3_W / 752), (r.ny - 0.5) * S3_D + (py - r.y) * (S3_D / 550)];
     }
+    // 各朝都城标注（用于地图上的「都」标记与都城题签）
+    const CAPITALS_BY_SCENARIO = {
+      qin: [{ city: '咸阳', label: '咸阳' }],
+      han: [{ city: '西安', label: '长安' }],
+      tang: [{ city: '西安', label: '长安' }],
+      song: [{ city: '开封', label: '汴京' }],
+      ming: [{ city: '北京', label: '北京' }],
+      sanguo: [{ city: '洛阳', label: '洛阳' }, { city: '成都', label: '成都' }, { city: '南京', label: '建业' }],
+      xia: [{ city: '禹州', label: '阳城' }],
+      shang: [{ city: '安阳', label: '殷' }],
+      zhou: [{ city: '西安', label: '镐京' }],
+      chunqiu: [{ city: '洛阳', label: '洛邑' }],
+      zhanguo: [{ city: '咸阳', label: '咸阳' }],
+      jin: [{ city: '洛阳', label: '洛阳' }],
+      nanbei: [{ city: '大同', label: '平城' }, { city: '洛阳', label: '洛阳' }],
+      sui: [{ city: '西安', label: '长安' }],
+      wudai: [{ city: '开封', label: '开封' }],
+      yuan: [{ city: '北京', label: '大都' }],
+      qing: [{ city: '北京', label: '北京' }],
+      duel: [{ city: '西安', label: '长安' }],
+    };
+    const CAPITAL_IDX_CACHE = {};
+    function capitalMapFor(S) {
+      const id = (S && S.def && S.def.id) || 'tang';
+      if (CAPITAL_IDX_CACHE[id]) return CAPITAL_IDX_CACHE[id];
+      const map = new Map();
+      const defs = CAPITALS_BY_SCENARIO[id] || CAPITALS_BY_SCENARIO.tang;
+      for (const d of defs) {
+        const idx = CITIES.findIndex((c) => c[0] === d.city);
+        if (idx >= 0) map.set(idx, d.label);
+      }
+      CAPITAL_IDX_CACHE[id] = map;
+      return map;
+    }
+
     // 各朝代专属历史舆图：不同剧本使用对应的朝代地图，并叠加标注全部城池
     const DYN_MAP_FILES = {
       qin: 'qin', han: 'han', tang: 'suitang', song: 'song', ming: 'yuanmingqing', sanguo: 'sanguo',
@@ -4092,6 +4105,8 @@
         ctx.save(); ctx.strokeStyle = `rgba(255,170,60,${0.45 + 0.4 * pulse})`; ctx.lineWidth = 2 + dk;
         ctx.beginPath(); ctx.arc(a.x, a.y - sz * 0.48, sz * 0.56, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       });
+      // 都城：金色双环与题签在全部城池贴图之后绘制，确保不被密集城池遮挡
+      const capMap = capitalMapFor(S);
       // 所有城池：同一贴图、同一尺寸，按归属着色；继续放大后渐变为城景详图（每城同一幅）
       const drawDetail = dk > 0.012 && CITY_DETAIL_OK;
       const cardAtEdge = (a) => dk > 0.20 && (a.y - sz < 98 || a.y + 4 > 602);
@@ -4136,13 +4151,15 @@
       const labels = [];
       for (let i = 0; i < CITIES.length; i += 1) {
         const a = ca[i]; if (!a || (drawDetail && cardAtEdge(a))) continue;
-        labels.push({ i, a, must: i === sel || tgtSet.has(i), ord: i === sel ? 2 : (tgtSet.has(i) ? 1 : 0) });
+        const capName = capMap.get(i) || '';
+        labels.push({ i, a, cap: capName, must: i === sel || tgtSet.has(i) || !!capName, ord: capName ? 3 : (i === sel ? 2 : (tgtSet.has(i) ? 1 : 0)) });
       }
       labels.sort((x, y) => (y.ord - x.ord) || (x.a.y - y.a.y) || (x.a.x - y.a.x));
       ctx.font = `700 11px ${FONT}`;
       const placed = [];
       const hitAny = (b, list) => list.some((q) => !(b.x1 < q.x0 || b.x0 > q.x1 || b.y1 < q.y0 || b.y0 > q.y1));
       for (const it of labels) {
+        if (it.cap) continue;
         const name = CITIES[it.i][0];
         let tw = CITY_TW[name];
         if (tw == null) { tw = ctx.measureText(name).width; CITY_TW[name] = tw; }
@@ -4164,7 +4181,16 @@
         }
         placed.push(box);
         const byDraw = it._by2 != null ? it._by2 : by;
-        if (it.must) {
+        if (it.cap) {
+          const selOrTgt = it.i === sel || tgtSet.has(it.i);
+          ctx.font = `700 11px ${FONT}`;
+          const txt2 = `都 · ${it.cap}${selOrTgt ? ' · 守军 ' + scCityGar(S, it.i) : ''}`;
+          const w2 = ctx.measureText(txt2).width + 12;
+          rr(ctx, it.a.x - w2 / 2, byDraw - 15, w2, 17, 8);
+          ctx.fillStyle = it.i === sel ? 'rgba(158,47,40,.96)' : 'rgba(92,66,20,.94)'; ctx.fill();
+          ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(246,214,140,.95)'; ctx.stroke();
+          txt(ctx, txt2, it.a.x, byDraw - 2, { size: 11, align: 'center', weight: 700, color: '#ffe9b8' });
+        } else if (it.must) {
           const gar = scCityGar(S, it.i);
           ctx.font = `700 11px ${FONT}`;
           const txt2 = `${name}·${gar}`;
@@ -4178,6 +4204,41 @@
           ctx.restore();
         }
       }
+      // 都城题签：最后绘制，金环 + 深红金边大字牌，全图始终清晰可见
+      capMap.forEach((label, ci) => {
+        const a = ca[ci]; if (!a) return;
+        const cy = a.y - sz * 0.46;
+        const rr0 = Math.max(sz * 0.86, 14);
+        ctx.save();
+        ctx.shadowColor = 'rgba(90,54,8,.55)'; ctx.shadowBlur = 6;
+        ctx.strokeStyle = 'rgba(248,206,104,.98)'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(a.x, cy, rr0, 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255,250,226,.9)'; ctx.lineWidth = 1.1; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.arc(a.x, cy, rr0 + 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        ctx.font = `700 13px ${FONT}`;
+        const selOrTgt = ci === sel || tgtSet.has(ci);
+        const capTxt = `都 · ${label}${selOrTgt ? ' · 守军 ' + scCityGar(S, ci) : ''}`;
+        const cw = ctx.measureText(capTxt).width + 18; const ch = 22;
+        let bx = Math.max(40 + cw / 2, Math.min(1240 - cw / 2, a.x));
+        let by = a.y - sz - 14;
+        if (by - ch < 104) by = a.y + sz + ch + 4;
+        ctx.save();
+        ctx.shadowColor = 'rgba(40,20,4,.45)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+        rr(ctx, bx - cw / 2, by - ch, cw, ch, 10);
+        ctx.fillStyle = 'rgba(150,38,30,.97)'; ctx.fill();
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(250,214,132,.98)'; ctx.stroke();
+        ctx.restore();
+        txt(ctx, capTxt, bx, by - ch / 2 + 1, { size: 13, align: 'center', weight: 700, color: '#fff0c8' });
+        // 指向都城的金色小三角
+        const ty = by < a.y ? by : by - ch;
+        ctx.beginPath();
+        if (by < a.y) { ctx.moveTo(bx - 5, by); ctx.lineTo(bx + 5, by); ctx.lineTo(bx, by + 6); }
+        else { ctx.moveTo(bx - 5, by - ch); ctx.lineTo(bx + 5, by - ch); ctx.lineTo(bx, by - ch - 6); }
+        ctx.closePath(); ctx.fillStyle = 'rgba(150,38,30,.97)'; ctx.fill();
+      });
     }
 
     function drawScenario(t) {
@@ -4231,7 +4292,7 @@
       seal(ctx, 104, 13, def.dyn, 32, C.red);
       txt(ctx, `${def.dyn} · ${def.title}`, 144, 25, { size: 16.5, weight: 700, maxW: 160 });
       txt(ctx, `${def.year} · ${def.ruler}`, 144, 41, { size: 10.5, color: C.faint });
-      txt(ctx, `第 ${Math.min(S.turn, S.maxTurns)} / ${S.maxTurns} 回合`, 310, 25, { size: 13, weight: 700 });
+      txt(ctx, S.duel ? '实时自由 · 无回合' : `第 ${Math.min(S.turn, S.maxTurns)} / ${S.maxTurns} 回合`, 310, 25, { size: S.duel ? 12.5 : 13, weight: 700 });
       txt(ctx, '行动点', 310, 41, { size: 10.5, color: C.faint });
       for (let i = 0; i < S.apMax; i += 1) {
         ctx.beginPath(); ctx.arc(356 + i * 20, 37, 6.5, 0, TAU);
@@ -4317,14 +4378,13 @@
         ctx.restore();
       }
 
-      // 争雄联机状态条（顶部居中偏右）
+      // 争雄联机状态条（顶部居中偏右）：实时自由，无回合
       if (S.duel) {
-        const myT = S.duelActive === 'p';
         const oppName = (S.factions && S.factions.q && S.factions.q.name) || '对手';
         rr(ctx, 456, 12, 388, 32, 16);
-        ctx.fillStyle = myT ? 'rgba(158,47,40,.92)' : 'rgba(42,33,24,.82)'; ctx.fill();
-        ctx.lineWidth = 1.2; ctx.strokeStyle = myT ? 'rgba(244,222,170,.85)' : 'rgba(244,222,170,.4)'; ctx.stroke();
-        txt(ctx, `争雄联机 · 对手：${oppName} · ${myT ? '你的回合' : '等待对手行动…'}`, 650, 32, { size: 12.5, align: 'center', weight: 700, color: myT ? '#fff3dc' : '#eadfc6', maxW: 368 });
+        ctx.fillStyle = 'rgba(158,47,40,.92)'; ctx.fill();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(244,222,170,.85)'; ctx.stroke();
+        txt(ctx, `争雄联机 · 对手：${oppName} · 实时自由对局`, 650, 32, { size: 12.5, align: 'center', weight: 700, color: '#fff3dc', maxW: 368 });
       }
 
       // ======== 右侧悬浮面板（可收起）========
@@ -4489,9 +4549,9 @@
         { l: '修兵营', s: '白银 240', k: 'barracks' }, { l: '修补给', s: '白银 200', k: 'supply' },
         { l: '外交', s: '结盟·朝贡', k: 'diplo' },
       ];
-      const myTurnNow = !S.duel || S.duelActive === 'p';
+      const myTurnNow = true;
       acts.forEach((a, i) => {
-        const x = 22 + i * 97; const dis = S.finished || S.ap < 1 || !myTurnNow;
+        const x = 22 + i * 97; const dis = S.finished || S.ap < 1;
         btn(ctx, { x, y: 644, w: 91, h: 60 }, a.l, { sub: a.s, size: 16, subSize: 9.5, disabled: dis });
         if (!dis) G.hot(x, 644, 91, 60, () => scAction(G, a.k));
       });
@@ -4507,8 +4567,15 @@
         txt(ctx, `据有 ${nCity} 座城池`, 971, 687, { size: 10.5, align: 'center', color: C.faint });
       }
       const ex = 1056; const ey = 644;
-      btn(ctx, { x: ex, y: ey, w: 198, h: 60 }, S.duel ? (myTurnNow ? '结束本方回合' : '等待对手行动') : '结束本回合', { primary: true, size: 18, sub: S.duel ? (myTurnNow ? '交出行动权 · 对手回合' : '对手行动中…') : '岁入 · 列国行动', subSize: 10.5, disabled: S.finished || !myTurnNow });
-      if (!S.finished && myTurnNow) G.hot(ex, ey, 198, 60, () => scAction(G, 'end'));
+      if (S.duel) {
+        rr(ctx, ex, ey, 198, 60, 14); ctx.fillStyle = 'rgba(158,47,40,.12)'; ctx.fill();
+        ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(158,47,40,.45)'; ctx.stroke();
+        txt(ctx, '实时自由 · 无回合', ex + 99, ey + 25, { size: 15.5, align: 'center', weight: 700, color: C.red });
+        txt(ctx, '行动点每 4 秒自动恢复 · 随时施政出兵', ex + 99, ey + 45, { size: 10, align: 'center', color: C.ink2, maxW: 186 });
+      } else {
+        btn(ctx, { x: ex, y: ey, w: 198, h: 60 }, '结束本回合', { primary: true, size: 18, sub: '岁入 · 列国行动', subSize: 10.5, disabled: S.finished });
+        if (!S.finished) G.hot(ex, ey, 198, 60, () => scAction(G, 'end'));
+      }
       if (G.turnBanner) { G.turnBanner.ttl = Math.max(0, G.turnBanner.ttl - 0.016); }
     }
     function clickRegion(id) {
@@ -4870,7 +4937,8 @@
         panel(ctx, 250, 34, 780, 652, { fill: '#faf4e4', r: 20, lw: 2 });
         drawGuochaoFrame(ctx, 260, 44, 760, 632, 'rgba(176,138,62,.5)');
         txt(ctx, `城景 · ${c[0]}`, 296, 84, { size: 25, weight: 700, color: C.red });
-        txt(ctx, `${rg.name} · ${scOwnerName(S, own)}`, 296, 110, { size: 13.5, color: C.ink2 });
+        const capTitle = capitalMapFor(S).get(cid);
+        txt(ctx, `${rg.name} · ${scOwnerName(S, own)}${capTitle ? ' · 都城 ' + capTitle : ''}`, 296, 110, { size: 13.5, color: C.ink2 });
         const ix = 292; const iy = 128; const iw = 342; const ih = 456;
         ctx.save(); rr(ctx, ix - 6, iy - 6, iw + 12, ih + 12, 14); ctx.fillStyle = '#f3e7cf'; ctx.fill();
         ctx.lineWidth = 4; ctx.strokeStyle = scOwnerColor(own); ctx.stroke(); ctx.restore();
@@ -4929,7 +4997,7 @@
     function lobbyReset() {
       lobbyCleanup(true);
       G.lobby = { phase: 'idle', code: '', input: '', msg: '', oppName: '', myName: '', matched: false, started: false, timers: [] };
-      G.roomForward = null; G._pendingDuelState = null;
+      G.roomForward = null; G._pendingDuelWorld = null;
     }
     function lobbyCleanup(closeNet) {
       const L = G.lobby;
@@ -4963,16 +5031,16 @@
       L.timers = L.timers || [];
       L.timers.push(setInterval(sendJoin, 500));
       G.roomForward = (msg) => {
-        if (!msg || msg.k !== 'duelState' || !msg.state) return;
-        G._pendingDuelState = msg.state;
+        if (!msg || msg.k !== 'duelWorld' || !msg.world) return;
+        G._pendingDuelWorld = msg.world;
         if (!L.started) {
           L.started = true;
           lobbyCleanup(false);
           G.startDuelGame({ mode: 'guest', net, code, oppName: L.oppName || '房主', myName: L.myName || guestName });
           G.roomForward = (m) => {
-            if (!m || m.k !== 'duelState' || !m.state) return;
-            if (!G.duel || G.duel.mode !== 'guest' || !G.scen || G.screen !== 'scenario') { G._pendingDuelState = m.state; return; }
-            duelApplyRemote(G, duelFlipSnapshot(JSON.parse(JSON.stringify(m.state))));
+            if (!m || m.k !== 'duelWorld' || !m.world) return;
+            if (!G.duel || G.duel.mode !== 'guest' || !G.scen || G.screen !== 'scenario') { G._pendingDuelWorld = m.world; return; }
+            duelApplyWorld(G, m.world);
           };
         }
       };
@@ -5060,9 +5128,9 @@
           L.oppName = oppName;
           G.startDuelGame({ mode: 'host', net, code, oppName, myName: '房主' });
           G.roomForward = (m) => {
-            if (!m || m.k !== 'duelState' || !m.state) return;
+            if (!m || m.k !== 'duelWorld' || !m.world) return;
             if (!G.duel || G.duel.mode !== 'host' || !G.scen) return;
-            duelApplyRemote(G, m.state);
+            duelApplyWorld(G, m.world);
           };
           G.toast(`对手「${oppName}」已加入，争雄开战！`);
         }
@@ -5100,7 +5168,7 @@
       btn(ctx, { x: 132, y: 22, w: 104, h: 40 }, AU.on ? '♪ 音乐 开' : '♪ 音乐 关', { size: 13 });
       G.hot(132, 22, 104, 40, () => { audioToggle(); G.toast(AU.on ? '国风音乐已开启' : '国风音乐已关闭'); });
       txt(ctx, '争雄模式 · 唐朝舆图联机对决', W / 2, 54, { size: 32, align: 'center', weight: 700 });
-      txt(ctx, '与剧本同图同法：唐朝历史舆图 · 984 城 · 百策治国 · 三十六计；仅改为可联机，无统帅/将领类型', W / 2, 88, { size: 14.5, align: 'center', color: C.faint });
+      txt(ctx, '与剧本同图同法：唐朝历史舆图 · 984 城 · 百策治国 · 三十六计；仅改为实时联机，无回合限制、无统帅/将领类型', W / 2, 88, { size: 14.5, align: 'center', color: C.faint });
 
       // 唐朝舆图预览横幅
       panel(ctx, 92, 112, 1096, 158, { fill: '#fff8ea', r: 16, lw: 1.6 });
@@ -5115,7 +5183,7 @@
       ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(176,138,62,.55)'; rr(ctx, 104, 124, 310, 134, 12); ctx.stroke();
       txt(ctx, '唐朝历史舆图 · 默认地图', 434, 148, { size: 19, weight: 700, color: C.red });
       wrapText(ctx, '双方各据半壁：一方据关中、陇右、河北、中原、辽东，一方据巴蜀、荆楚、江东、岭南；开局兵力、白银、粮草、行动点与政策起点完全相同。', 434, 174, 730, 22, { size: 14, color: C.ink2 });
-      wrapText(ctx, '匹配或开房间后轮流行动：轮到你时可行百策、征兵、修桥修营修补给、结盟宣战、选三十六计攻城略地；结束回合后交由对手，先克尽对手全部城池者胜。', 434, 222, 730, 22, { size: 14, color: C.ink2 });
+      wrapText(ctx, '匹配或开房间后实时自由行动：无需等待回合，行动点每 4 秒自动恢复，岁入随时间入账；双方同时可行百策、征兵、修桥修营修补给、结盟宣战、选三十六计攻城略地，先克尽对手全部城池者胜。', 434, 222, 730, 22, { size: 14, color: C.ink2 });
       txt(ctx, '联机中继：公共 MQTT（broker.emqx.io / hivemq）· 无需账号 · 房间码 6 位数字', 444, 258, { size: 11.5, color: C.faint });
 
       const busy = ['connecting', 'searching', 'hosting', 'joiningWait', 'matched'].includes(L.phase);
@@ -5135,7 +5203,7 @@
         ctx.textAlign = 'center';
         txt(ctx, '联机对局说明', cx, 398, { size: 19, weight: 700, color: C.red });
         wrapText(ctx, '争雄模式复用剧本模式的全套玩法与唐朝地图：全中国 984 城可实际占领，百项政策、三十六计、偷袭、造反、修桥修兵营修补给、结盟与外交全部可用。', cx, 430, 920, 23, { size: 14.5, align: 'center', color: C.ink2 });
-        wrapText(ctx, '双方开局资源完全相同，轮流施政用兵；对手行动时仅可查看地图与数据，轮到己方后方可操作。无需选择统帅或将领类型。', cx, 498, 920, 23, { size: 14.5, align: 'center', color: C.ink2 });
+        wrapText(ctx, '双方开局资源完全相同，实时自由施政用兵，无需等待对手，也没有回合与结束回合按钮；无需选择统帅或将领类型。', cx, 498, 920, 23, { size: 14.5, align: 'center', color: C.ink2 });
         if (L.msg) wrapText(ctx, L.msg, cx, 584, 880, 22, { size: 14, align: 'center', color: C.red });
       } else if (L.phase === 'connecting') {
         drawSpinner(ctx, cx - 90, 500, t);
@@ -5145,7 +5213,7 @@
       } else if (L.phase === 'searching') {
         drawSpinner(ctx, cx - 120, 470, t);
         txt(ctx, '正在寻找在线对手…', cx + 10, 470, { size: 23, align: 'center', weight: 700 });
-        txt(ctx, '使用唐朝舆图联机对局 · 最多等待 5 秒，超时进入唐朝剧本（单机）', cx, 520, { size: 14.5, align: 'center', color: C.ink2 });
+        txt(ctx, '使用唐朝舆图实时联机 · 最多等待 5 秒，超时进入唐朝剧本（单机）', cx, 520, { size: 14.5, align: 'center', color: C.ink2 });
         btn(ctx, { x: cx - 80, y: 576, w: 160, h: 46 }, '取消匹配', { size: 16 });
         G.hot(cx - 80, 576, 160, 46, () => { lobbyReset(); });
       } else if (L.phase === 'hosting') {
@@ -5209,7 +5277,7 @@
       if (G.loading || G.trans) { setTimeout(() => G.startDuelGame(cfg), 260); return; }
       const opp = cfg && cfg.oppName ? cfg.oppName : '对手';
       startLoading({ dur: 0.9, seal: '争', title: '争 雄 · 唐 朝 舆 图', sub: '联机对局 · 列阵点兵', tip: `对手：${opp} · 全中国 984 城 · 与剧本同图同法`, cb: () => {
-        startTransition({ seal: '争', title: '争雄 · 天下大势', sub: `对手 · ${opp}`, tag: '唐朝舆图 · 双方开局资源相同 · 轮流施政用兵', dur: 1.2, cb: () => G.startDuelGameNow(cfg) });
+        startTransition({ seal: '争', title: '争雄 · 天下大势', sub: `对手 · ${opp}`, tag: '唐朝舆图 · 双方开局资源相同 · 实时自由无回合', dur: 1.2, cb: () => G.startDuelGameNow(cfg) });
       } });
     };
     G.startDuelGameNow = function (cfg) {
@@ -5222,9 +5290,9 @@
       const hostName = cfg.mode === 'host' ? (cfg.myName || '房主') : (cfg.oppName || '房主');
       const guestName = cfg.mode === 'host' ? (cfg.oppName || '挑战者') : (cfg.myName || '挑战者');
       G.scen = newDuelScenarioState(hostName, guestName);
-      if (cfg.mode === 'guest' && G._pendingDuelState) {
-        const pending = G._pendingDuelState; G._pendingDuelState = null;
-        try { duelApplyRemote(G, duelFlipSnapshot(JSON.parse(JSON.stringify(pending)))); } catch (_) { /* ignore */ }
+      if (cfg.mode === 'guest' && G._pendingDuelWorld) {
+        const pending = G._pendingDuelWorld; G._pendingDuelWorld = null;
+        try { duelApplyWorld(G, pending); } catch (_) { /* ignore */ }
       }
       G.setScreen('scenario');
       if (G.lobby) G.lobby.phase = 'idle';
@@ -5232,13 +5300,13 @@
         duelAfter(G);
         setTimeout(() => { if (G.duel && G.duel.mode === 'host' && G.scen) duelAfter(G); }, 500);
       }
-      G.toast(cfg.mode === 'host' ? '联机对局开始 · 你是先手，请施政用兵' : '联机对局开始 · 轮到房主行动，请稍候');
+      G.toast(cfg.mode === 'host' ? '实时自由对局开始 · 无回合限制，随时施政用兵' : '实时自由对局开始 · 请自由施政用兵');
       if (G.playSfx) G.playSfx('turn');
     };
     G.leaveDuel = function () {
       const d = G.duel;
       if (d && d.net) { try { d.net.close(); } catch (_) {} }
-      G.duel = null; G.net = null; G.roomForward = null; G.scen = null; G.modal = null; G._pendingDuelState = null;
+      G.duel = null; G.net = null; G.roomForward = null; G.scen = null; G.modal = null; G._pendingDuelWorld = null;
       lobbyReset();
       G.setScreen('duelLobby');
     };
@@ -5247,7 +5315,7 @@
     G.leaveBattle = G.leaveDuel;
 
     // 测试/调试入口
-    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scPower, newScenarioState, newDuelScenarioState, duelPackSnapshot, duelFlipSnapshot, duelApplyRemote, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS };
+    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS };
     // 兼容热更新/外部调试
     G.openScenario = function (i) {
       G.loading = null; G.trans = null;
@@ -5283,6 +5351,17 @@
         if (!G.modal && G.turnBanner) G.turnBanner.ttl -= dt;
         // 闲置数秒后沙盘缓慢环绕，展示 3D 立体感
         if (!G.modal && !G.scenCam.drag && G._scenBase === '3d' && now - G.scenCam.last > 24000) G.scenCam.yaw += dt * 0.06;
+        // 争雄实时自由对局：无回合，行动点与岁入按时间自动恢复
+        if (G.scen.duel && !G.scen.finished) {
+          const DS = G.scen; DS.duelRt = DS.duelRt || { acc: 0, tick: 4 };
+          DS.duelRt.acc += dt;
+          while (DS.duelRt.acc >= DS.duelRt.tick) {
+            DS.duelRt.acc -= DS.duelRt.tick;
+            if (DS.ap < DS.apMax) { DS.ap += 1; if (G.playSfx) G.playSfx('select'); }
+            DS.gold += Math.max(8, Math.round(scTaxIncome(DS) / 8));
+            DS.food += Math.max(6, Math.round((scOwnCount(DS) * 24 + DS.mod.foodTurn + DS.tech * 1.5) / 8));
+          }
+        }
       }
       if (!G.loading && !G.trans && G.screen === 'battle' && G.battle) G.battle.update(dt);
       if (G.fx && G.fx.length) {

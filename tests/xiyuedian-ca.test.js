@@ -285,20 +285,28 @@ test('高山流水：在线音乐下载（当前曲目 + 列表按钮，桌面/�
   assert.match(activity, /云昭曦月音乐/);
 });
 
-test('争雄改版：与剧本同图同法、默认唐朝舆图、无将领类型、可联机；新增国风音频', () => {
+test('争雄改版：与剧本同图同法、默认唐朝舆图、实时自由无回合、标注都城；新增国风音频', () => {
   assert.match(game, /function newDuelScenarioState\(hostName, guestName\)/);
   assert.match(game, /findTangScenarioIdx/);
   assert.match(game, /title: '争雄'/);
   assert.match(game, /与剧本同图同法：唐朝历史舆图/);
-  assert.match(game, /仅改为可联机，无统帅\/将领类型/);
+  assert.match(game, /仅改为实时联机/);
+  assert.match(game, /无回合限制、无统帅\/将领类型/);
   assert.match(game, /G\.startDuelGame = function \(cfg\)/);
   assert.match(game, /G\.leaveDuel = function \(\)/);
-  assert.match(game, /function duelPackSnapshot\(S\)/);
-  assert.match(game, /function duelFlipSnapshot\(st\)/);
-  assert.match(game, /function duelApplyRemote\(G, st\)/);
-  assert.match(game, /duelActive = S\.duelActive === 'p' \? 'q' : 'p'/);
-  assert.match(game, /k: 'duelState'/);
+  assert.match(game, /function duelPackWorld\(S, G\)/);
+  assert.match(game, /function duelApplyWorld\(G, msg\)/);
+  assert.match(game, /k: 'duelWorld'/);
+  assert.match(game, /实时自由 · 无回合/);
+  assert.match(game, /行动点每 4 秒自动恢复/);
+  assert.match(game, /DS\.duelRt\.acc \+= dt/);
   assert.match(game, /正在寻找在线对手/);
+  // 标注都城
+  assert.match(game, /const CAPITALS_BY_SCENARIO = \{/);
+  assert.match(game, /tang: \[\{ city: '西安', label: '长安' \}\]/);
+  assert.match(game, /qin: \[\{ city: '咸阳', label: '咸阳' \}\]/);
+  assert.match(game, /function capitalMapFor\(S\)/);
+  assert.match(game, /都 · \$\{it\.cap\}/);
   // 音频：国风背景乐与音效
   assert.match(game, /WebAudio 合成背景乐/);
   assert.match(game, /function audioBgmTick\(\)/);
