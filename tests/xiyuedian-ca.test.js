@@ -24,7 +24,7 @@ test('曦月殿已移除全部旧角色，改为中国古代模拟器', () => {
 test('剧本模式：六个朝代剧本、胜利目标与沙盘操作齐全', () => {
   for (const s of ['横扫六合', '凿空西域', '开元盛世', '靖康烽烟', '永乐盛景', '群雄逐鹿']) assert.match(game, new RegExp(s));
   assert.match(game, /胜利目标/);
-  assert.match(game, /行动点/);
+  assert.doesNotMatch(game, /行动点|行动力/);
   assert.match(game, /实时自由 · 无回合/);
   assert.equal(game.includes('结束本回合'), false);
   assert.match(game, /劝农/);
@@ -343,7 +343,8 @@ test('争雄改版：与剧本同图同法、默认唐朝舆图、实时自由�
   assert.match(game, /function duelApplyWorld\(G, msg\)/);
   assert.match(game, /k: 'duelWorld'/);
   assert.match(game, /实时自由 · 无回合/);
-  assert.match(game, /行动点每 4 秒自动恢复/);
+  assert.match(game, /无回合 · 不限行动 · 银粮按日入账/);
+  assert.doesNotMatch(game, /行动点|行动力/);
   assert.match(game, /DS\.duelRt\.acc \+= dt/);
   assert.match(game, /正在寻找在线对手/);
   // 标注都城
@@ -695,6 +696,33 @@ test('1.7.3：安卓后台听歌前台服务、通知栏控制与网页端桥接
   assert.match(act, /public String bgStatus\(\)/);
   assert.match(gs, /window\.__moyunBgEvent = handleBgEvent/);
   assert.match(gs, /bgPlay\(url, song\.name \|\| '', song\.artist \|\| ''\)/);
+});
+
+
+test('最新迭代：删除行动力，新增州域调兵，AI 都城失陷二选一（迁都或臣服）', () => {
+  assert.doesNotMatch(game, /行动点|行动力/);
+  assert.match(game, /实时自由 · 无回合 · 不限行动/);
+  assert.match(game, /无回合 · 不限行动 · 银粮按日入账/);
+  // 调兵
+  assert.match(game, /function scMoveTroops\(G, fromId, toId, amount\)/);
+  assert.match(game, /l: '调兵', s: '州域调遣', k: 'troop'/);
+  assert.match(game, /m\.t === 'troop'/);
+  assert.match(game, /调 兵 · 州 域 增 援/);
+  assert.match(game, /本次将调 \$\{amount\} 人/);
+  assert.match(game, /function warSourceId\(S\)/);
+  // 都城与失陷
+  assert.match(game, /function scInitCapitalsForState\(S\)/);
+  assert.match(game, /function scBestRemainingCity\(S, fid, exclude\)/);
+  assert.match(game, /function scHandleCapitalLosses\(G, S\)/);
+  assert.match(game, /relocateChance = clamp\(0\.30 \+ remRegs\.length \* 0\.12/);
+  assert.match(game, /choice = Math\.random\(\) < relocateChance \? 'relocate' : 'surrender'/);
+  assert.match(game, /举国臣服！/);
+  assert.match(game, /全部疆土与 \$\{remCities\.length\} 座城池尽归我军/);
+  assert.match(game, /朝廷迁往/);
+  assert.match(game, /S\.capitals\[fid\] = nc/);
+  assert.match(game, /state\.capitals = scInitCapitalsForState\(state\)/);
+  assert.match(game, /const capEvts = scHandleCapitalLosses\(G, S\)/);
+  assert.match(game, /if \(!data\.capitals \|\| typeof data\.capitals !== 'object'\) data\.capitals = scInitCapitalsForState\(data\)/);
 });
 
 test('1.8.0 体验服：不推送更新、忽略热更目录，曦月殿开放可玩', () => {
