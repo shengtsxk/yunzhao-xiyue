@@ -1921,6 +1921,125 @@
   function saveProgress(p) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (_) {}
   }
+  // =========================================================================
+  // 剧本模式 · 存档（自动档 + 3 个手动档，保存在本机 localStorage）
+  // =========================================================================
+  const SCENARIO_SAVE_KEY = 'moyun.ca.saves.v1';
+  const SAVE_SLOTS = [
+    { k: 'auto', name: '自动存档', auto: true },
+    { k: 'slot1', name: '存档一' },
+    { k: 'slot2', name: '存档二' },
+    { k: 'slot3', name: '存档三' },
+  ];
+  function loadScenarioSaves() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SCENARIO_SAVE_KEY) || '{}');
+      return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    } catch (_) { return {}; }
+  }
+  function writeScenarioSaves(obj) {
+    try { localStorage.setItem(SCENARIO_SAVE_KEY, JSON.stringify(obj)); return true; } catch (_) { return false; }
+  }
+  function serializeScenario(S) {
+    return JSON.parse(JSON.stringify(S, (k, v) => {
+      if (k === 'def') return undefined;
+      if (typeof v === 'function') return undefined;
+      return v;
+    }));
+  }
+  function scenarioSaveMeta(S) {
+    const def = S.def;
+    return {
+      scenId: def.id, title: def.dyn + ' · ' + def.title,
+      factionId: S.playerFaction || 'p', factionName: S.playerName || scPlayerFactionDefaultName(def),
+      date: scDateStr(S), turn: S.turn, gold: Math.round(S.gold), food: Math.round(S.food),
+      morale: Math.round(S.morale), cities: scOwnCountCities(S), regions: scOwnCount(S),
+      finished: Boolean(S.finished),
+    };
+  }
+  function saveScenarioSlot(key, S) {
+    if (!S || !S.def) return { ok: false, error: '当前没有进行中的剧本' };
+    if (S.duel) return { ok: false, error: '争雄对局不可存档' };
+    if (S.finished) return { ok: false, error: '本卷已终局，无需再存档' };
+    let data;
+    try { data = serializeScenario(S); } catch (_) { return { ok: false, error: '进度序列化失败' }; }
+    const saves = loadScenarioSaves();
+    const meta = scenarioSaveMeta(S);
+    saves[key] = { savedAt: Date.now(), meta: meta, data: data };
+    if (!writeScenarioSaves(saves)) return { ok: false, error: '本机存储空间不足，存档失败' };
+    return { ok: true, meta: meta };
+  }
+  function deleteScenarioSlot(key) {
+    const saves = loadScenarioSaves();
+    if (!saves[key]) return false;
+    delete saves[key]; writeScenarioSaves(saves); return true;
+  }
+  function restoreScenarioFromSave(slot) {
+    if (!slot || !slot.data) return null;
+    const data = JSON.parse(JSON.stringify(slot.data));
+    const idx = clamp(Number(data.idx != null ? data.idx : slot.idx) || 0, 0, SCENARIOS.length - 1);
+    const def = SCENARIOS[idx];
+    data.idx = idx; data.def = def;
+    if (!data.playerFaction) data.playerFaction = 'p';
+    if (!data.playerName) data.playerName = scPlayerFactionDefaultName(def);
+    data.finished = false; data.win = false;
+    data.maxTurns = def.maxTurns;
+    data.date = data.date || scStartDateFor(def);
+    data.rt = Object.assign({ dayAcc: 0, incDays: 0, monthDays: 0, aiAcc: 0, aiNext: 7 }, data.rt || {});
+    data.mod = Object.assign({ atk: 0, def: 0, recruit: 0, goldTurn: 0, foodTurn: 0, moraleTurn: 0, prestigeTurn: 0, attractionTurn: 0, influenceTurn: 0, techTurn: 0, trade: 0, apMax: 0, pactSun: 0, stability: 0, stratMul: 0 }, data.mod || {});
+    if (!data.factions || typeof data.factions !== 'object') data.factions = Object.assign({}, def.factions || {});
+    if (!data.factions.neutral) data.factions.neutral = { name: '中立诸侯', aggr: 0.04, neutral: true };
+    if (!data.relations || typeof data.relations !== 'object') data.relations = {};
+    data.owned = Array.isArray(data.owned) ? data.owned : [];
+    data.log = Array.isArray(data.log) ? data.log : [def.intro];
+    data.turnLog = Array.isArray(data.turnLog) ? data.turnLog : [];
+    data.stratLog = Array.isArray(data.stratLog) ? data.stratLog : [];
+    data.apMax = 4 + (data.mod.apMax || 0);
+    data.selCity = null; data.attackTarget = null; data.attackPick = false; data.modal = null;
+    return data;
+  }
+  function loadScenarioSlot(G, key) {
+    const saves = loadScenarioSaves();
+    const slot = saves[key];
+    if (!slot || !slot.data) { if (G && G.toast) G.toast('该存档为空'); return false; }
+    let S;
+    try { S = restoreScenarioFromSave(slot); } catch (err) { if (G && G.toast) G.toast('存档损坏，无法读取'); return false; }
+    if (!S) { if (G && G.toast) G.toast('存档损坏，无法读取'); return false; }
+    G.loading = null; G.trans = null; G.modal = null;
+    G.scenIdx = S.idx; G.scen = S; G.factionPick = S.playerFaction || 'p';
+    G.mapView = 'image';
+    try { ensureDynMap(dynMapKeyFor(S)); } catch (_) { /* ignore */ }
+    G.scenCam = { yaw: 0, pitch: 1.0, dist: 1.92, tx: 0, ty: 0.02, tz: 0, drag: null, last: performance.now() };
+    G._lastAutoSave = scDateStr(S) + '|' + S.turn;
+    G.setScreen('scenario');
+    const sn = (SAVE_SLOTS.find((x) => x.k === key) || {}).name || '存档';
+    if (G.playSfx) G.playSfx('select');
+    if (G.toast) G.toast(`已读取${sn} · ${S.playerName} · ${scDateStr(S)}`);
+    return true;
+  }
+  function saveAutoScenario(G, S) {
+    if (!G || !S || S.duel || S.finished) return false;
+    const key = scDateStr(S) + '|' + S.turn;
+    if (G._lastAutoSave === key) return false;
+    const r = saveScenarioSlot('auto', S);
+    if (r.ok) G._lastAutoSave = key;
+    return r.ok;
+  }
+  function findLatestSaveForScenario(scenId) {
+    const saves = loadScenarioSaves();
+    let best = null;
+    SAVE_SLOTS.forEach((sl) => {
+      const it = saves[sl.k];
+      if (it && it.meta && it.meta.scenId === scenId && (!best || it.savedAt > best.savedAt)) best = { key: sl.k, name: sl.name, savedAt: it.savedAt, meta: it.meta };
+    });
+    return best;
+  }
+  function fmtSaveTime(ts) {
+    try {
+      const d = new Date(ts); const p = (n) => (n < 10 ? '0' : '') + n;
+      return `${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`;
+    } catch (_) { return ''; }
+  }
   let _CITY_ADJ = null;
   function cityAdj() {
     if (_CITY_ADJ) return _CITY_ADJ;
@@ -1990,25 +2109,89 @@
     if (dt.d > 30) { dt.d = 1; dt.m += 1; }
     if (dt.m > 12) { dt.m = 1; dt.y += 1; if (dt.y === 0) dt.y = 1; }
   }
-  function newScenarioState(idx) {
+  // 剧本默认主角势力名称与可选势力列表
+  const PLAYER_FACTION_NAMES = {
+    qin: '秦国', han: '大汉', tang: '大唐', song: '北宋', ming: '大明', sanguo: '蜀汉',
+    xia: '夏后氏', shang: '商', zhou: '西周', chunqiu: '齐国', zhanguo: '齐国', jin: '东晋',
+    nanbei: '北魏', sui: '大隋', wudai: '后周', yuan: '大元', qing: '大清',
+  };
+  function scPlayerFactionDefaultName(def) {
+    return PLAYER_FACTION_NAMES[def.id] || ((def.dyn || '') + '朝');
+  }
+  function scScenarioFactions(def) {
+    const list = [{ id: 'p', name: scPlayerFactionDefaultName(def), isDefault: true, role: '剧本主角', ruler: def.ruler || '', aggr: 0 }];
+    const hostile = def.hostile || [];
+    Object.keys(def.factions || {}).forEach((fid) => {
+      const f = def.factions[fid];
+      if (!f || f.neutral) return;
+      list.push({ id: fid, name: f.name, isDefault: false, role: hostile.includes(fid) ? '敌对割据' : '割据势力', ruler: '', aggr: f.aggr || 0 });
+    });
+    return list;
+  }
+  function scFactionTint(owner) {
+    if (owner === 'p') return '#c9382d';
+    if (!owner || owner === 'neutral') return '#8d7c5f';
+    const pal = ['#2f6aa0', '#3f7d5c', '#7a4fa0', '#b06a2c', '#2b7f8a', '#8a5a3a', '#4b5aa0'];
+    let h = 0; for (let i = 0; i < owner.length; i += 1) h = (h * 31 + owner.charCodeAt(i)) >>> 0;
+    return pal[h % pal.length];
+  }
+  function scFactionPreview(def, fid) {
+    const names = []; let troops = 0; let cities = 0;
+    REGIONS.forEach((r, ri) => {
+      const m = def.map[r.id];
+      if (m && m[0] === fid) {
+        names.push(r.name);
+        troops += m[1];
+        cities += (CITY_BY_REGION[ri] || []).length;
+      }
+    });
+    return { regionNames: names, regions: names.length, troops: Math.round(troops), cities: cities, color: scFactionTint(fid) };
+  }
+  function newScenarioState(idx, factionId) {
     const def = SCENARIOS[idx];
+    let choice = 'p';
+    if (factionId && factionId !== 'p' && def.factions && def.factions[factionId] && !def.factions[factionId].neutral) choice = factionId;
+    const defaultName = scPlayerFactionDefaultName(def);
+    const playerName = choice === 'p' ? defaultName : def.factions[choice].name;
     const regions = {};
     for (const r of REGIONS) {
       const v = def.map[r.id];
-      regions[r.id] = { owner: v[0], troops: v[1], bridge: 0, barracks: 0, supply: 0, unrest: 6 };
+      let owner = v[0];
+      if (choice !== 'p') {
+        if (owner === choice) owner = 'p';
+        else if (owner === 'p') owner = 'oldp';
+      }
+      regions[r.id] = { owner, troops: v[1], bridge: 0, barracks: 0, supply: 0, unrest: 6 };
     }
-    const factions = Object.assign({}, def.factions || {});
-    if (!factions.neutral) factions.neutral = { name: '中立诸侯', aggr: 0.04, neutral: true };
+    const factions = {};
+    if (choice === 'p') {
+      Object.assign(factions, def.factions || {});
+      if (!factions.neutral) factions.neutral = { name: '中立诸侯', aggr: 0.04, neutral: true };
+    } else {
+      factions.oldp = { name: defaultName, aggr: 0.32 };
+      Object.keys(def.factions || {}).forEach((fid) => {
+        const f = def.factions[fid];
+        if (!f || fid === choice || f.neutral) return;
+        factions[fid] = f;
+      });
+      factions.neutral = { name: '中立诸侯', aggr: 0.04, neutral: true };
+    }
     const relations = {};
     for (const fid of Object.keys(factions)) relations[fid] = { status: fid === 'neutral' ? 'nap' : 'peace', score: fid === 'neutral' ? 55 : 38, napTurns: fid === 'neutral' ? 99 : 0 };
-    (def.hostile || []).forEach((fid) => { if (relations[fid]) { relations[fid].status = 'war'; relations[fid].score = 12; relations[fid].napTurns = 0; } });
+    if (choice === 'p') {
+      (def.hostile || []).forEach((fid) => { if (relations[fid]) { relations[fid].status = 'war'; relations[fid].score = 12; relations[fid].napTurns = 0; } });
+    } else {
+      relations.oldp = { status: 'war', score: 8, napTurns: 0 };
+    }
     const cOwn = new Array(CITIES.length); const cGar = new Array(CITIES.length);
     for (let i = 0; i < CITIES.length; i += 1) {
       const c = CITIES[i]; const ro = regions[REGIONS[c[2]].id];
       cOwn[i] = ro.owner; cGar[i] = c[7] ? Math.max(12, Math.round(ro.troops * 0.5)) : Math.max(6, Math.round(ro.troops * 0.09));
     }
+    const introLog = choice === 'p' ? def.intro : `你以【${playerName}】势力开局，据一方山河与【${defaultName}】争雄天下。${def.intro}`;
     return {
-      idx, def, turn: 1, maxTurns: def.maxTurns, date: scStartDateFor(def),
+      idx, def, playerFaction: choice, playerName,
+      turn: 1, maxTurns: def.maxTurns, date: scStartDateFor(def),
       rt: { dayAcc: 0, incDays: 0, monthDays: 0, aiAcc: 0, aiNext: 6 + Math.random() * 4 },
       gold: Math.round(def.gold * 2 + 500), goldOZ: Math.round(def.gold / 70) + 2, food: def.food,
       morale: def.morale, prestige: def.prestige,
@@ -2016,7 +2199,7 @@
       tech: def.tech || 34, taxRate: 15, ap: 4, apMax: 4,
       regions, factions, relations, owned: [],
       mod: { atk: 0, def: 0, recruit: 0, goldTurn: 0, foodTurn: 0, moraleTurn: 0, prestigeTurn: 0, attractionTurn: 0, influenceTurn: 0, techTurn: 0, trade: 0, apMax: 0, pactSun: 0, stability: 0, stratMul: 0 },
-      selected: null, log: [def.intro], finished: false, win: false, turnLog: [],
+      selected: null, log: [introLog], finished: false, win: false, turnLog: [],
       tab: 'city', rebelN: 0, stratLog: [], winStreak: 0, cOwn, cGar, selCity: null, panelOpen: false,
     };
   }
@@ -2309,6 +2492,7 @@
     while (S.rt.dayAcc >= RT_DAY_SEC && guard < 5) {
       S.rt.dayAcc -= RT_DAY_SEC; guard += 1;
       scAdvanceOneDay(S);
+      if (!S.duel && S.date && (S.date.d === 1 || S.date.d === 11 || S.date.d === 21)) saveAutoScenario(G, S);
       S.rt.monthDays = (S.rt.monthDays || 0) + 1; S.rt.incDays = (S.rt.incDays || 0) + 1;
       if (S.rt.incDays >= 3) {
         S.rt.incDays = 0;
@@ -3498,7 +3682,7 @@
     ];
     function audioCtxKey() {
       if (G.screen === 'menu' || G.screen === 'loading') return 'menu';
-      if (G.screen === 'scenarioSelect') return 'select';
+      if (G.screen === 'scenarioSelect' || G.screen === 'factionSelect') return 'select';
       if (G.screen === 'duelLobby') return 'duelLobby';
       if (G.screen === 'duel') return 'duel';
       if (G.screen === 'scenario' && G.scen) {
@@ -3614,7 +3798,7 @@
     }
     function audioTrackTick() {
       const c = AU.ctx; if (!c || !AU.on || !AU.bgmOn) return;
-      if (!['menu', 'scenarioSelect', 'scenario', 'duelLobby', 'duel'].includes(G.screen)) return;
+      if (!['menu', 'scenarioSelect', 'factionSelect', 'scenario', 'duelLobby', 'duel'].includes(G.screen)) return;
       if (G.loading || G.trans) return;
       const want = audioDesiredTrack();
       if (want !== AU.curTrack) {
@@ -3999,6 +4183,8 @@
       txt(ctx, `剧本模式 · 历朝 ${SCENARIOS.length} 卷（3D 华夏沙盘）`, 146, 40, { size: 28, weight: 700 });
       txt(ctx, '自夏商周至明清，穿越历代王朝，经世济民、开疆拓土、结盟列国', 146, 68, { size: 13, color: C.faint });
       const prog = loadProgress();
+      const savesNow = loadScenarioSaves();
+      const hasAnySave = (sid) => SAVE_SLOTS.some((sl) => savesNow[sl.k] && savesNow[sl.k].meta && savesNow[sl.k].meta.scenId === sid);
       G.scenIdx = clamp(G.scenIdx, 0, SCENARIOS.length - 1);
       const per = 8;
       const pages = Math.ceil(SCENARIOS.length / per);
@@ -4015,6 +4201,7 @@
         txt(ctx, s.tag, x + w - 12, y + 18, { size: 11.5, color: C.gold, align: 'right', weight: 700 });
         txt(ctx, s.diff, x + w - 12, y + 38, { size: 11.5, color: C.red, align: 'right' });
         if (prog[s.id]) seal(ctx, x + w - 46, y + 36, '通', 22, C.jade);
+        if (hasAnySave(s.id)) seal(ctx, x + w - 72, y + 36, '档', 22, C.gold);
         G.hot(x, y, w, h, () => { G.scenIdx = idx; });
       }
       btn(ctx, { x: 30, y: 672, w: 110, h: 32 }, '‹ 上一页', { size: 13, disabled: page <= 0 });
@@ -4056,18 +4243,117 @@
         py += 25;
       }
       const by = 636;
-      btn(ctx, { x: 1050, y: by, w: 184, h: 44 }, `穿越 · 开始`, { primary: true, size: 19 });
+      const lastSave = findLatestSaveForScenario(def.id);
+      if (lastSave) {
+        btn(ctx, { x: 846, y: by, w: 196, h: 44 }, '继续存档', { size: 16.5, sub: `${lastSave.name} · ${lastSave.meta.factionName || ''} · ${lastSave.meta.date}`, subSize: 9.2 });
+        G.hot(846, by, 196, 44, () => { loadScenarioSlot(G, lastSave.key); });
+      }
+      btn(ctx, { x: 1050, y: by, w: 184, h: 44 }, `选择势力 · 开始`, { primary: true, size: 17.5 });
       G.hot(1050, by, 184, 44, () => {
         if (G.loading || G.trans) return;
-        const idxNow = G.scenIdx;
-        startLoading({ dur: 1.55, seal: def.dyn, title: `${def.dyn} · ${def.title}`, sub: '正在穿越时空…', tip: def.intro.slice(0, 28) + (def.intro.length > 28 ? '…' : ''), cb: () => {
-          startTransition({ seal: def.dyn, title: def.title, sub: `${def.year} · ${def.ruler}`, tag: `第 ${idxNow + 1} 卷 · 历时 ${def.maxTurns} 个月`, dur: 1.35, cb: () => {
-            G.scenIdx = idxNow; G.openScenario(idxNow);
-            G.toast(`已穿越至 ${def.dyn} · ${def.title}`);
+        G.factionPick = 'p';
+        G.setScreen('factionSelect');
+      });
+      if (prog[def.id]) txt(ctx, '✓ 已通关，可再启此卷', 480, by + 22, { size: 13, color: C.jade, weight: 700 });
+      if (lastSave) txt(ctx, `最近存档：${lastSave.name} · ${lastSave.meta.title} · ${lastSave.meta.factionName} · ${fmtSaveTime(lastSave.savedAt)}`, 480, by + 4, { size: 11, color: C.faint, maxW: 360 });
+    }
+
+    // =====================================================================
+    // 势力选择（剧本模式第二步：择势力 → 开始游戏）
+    // =====================================================================
+    function drawFactionSelect(t) {
+      paperBg(ctx, t);
+      drawGuochaoFrame(ctx, 8, 6, W - 16, H - 12, 'rgba(176,138,62,.55)');
+      btn(ctx, { x: 26, y: 22, w: 104, h: 40 }, '← 重选剧本', { size: 14.5 });
+      G.hot(26, 22, 104, 40, () => G.setScreen('scenarioSelect'));
+      const def = SCENARIOS[clamp(G.scenIdx, 0, SCENARIOS.length - 1)];
+      const defaultName = scPlayerFactionDefaultName(def);
+      txt(ctx, `${def.dyn} · ${def.title} — 选择势力`, 150, 38, { size: 27, weight: 700 });
+      txt(ctx, '择一方势力入局 · 不同势力据地、兵力与开局外交各不相同，达成剧本胜利目标即可通关', 150, 66, { size: 13, color: C.faint });
+
+      // 上：剧本简报
+      panel(ctx, 26, 88, 1214, 80, { fill: 'rgba(252,247,236,.94)', r: 14, lw: 1.4 });
+      seal(ctx, 42, 102, def.dyn, 44, C.red);
+      txt(ctx, `${def.dyn} · ${def.title}`, 100, 114, { size: 20, weight: 700 });
+      txt(ctx, `${def.year} · ${def.ruler} · 难度 ${def.diff} · 时限 ${def.maxTurns} 个月`, 100, 137, { size: 12.2, color: C.faint });
+      wrapText(ctx, '胜利目标：' + def.goals.map((g) => g.text).join('；'), 470, 108, 742, 19, { size: 12.8, color: C.ink2, weight: 700, maxW: 742 });
+      txt(ctx, '本朝新政：' + (def.policies || []).map((p) => p.name).join('、') + ' · 另有百策可在局内颁行', 470, 142, { size: 11.8, color: C.faint, maxW: 742 });
+
+      // 中：势力卡片（3 列）
+      const choices = scScenarioFactions(def);
+      let pickId = G.factionPick || 'p';
+      if (!choices.some((c) => c.id === pickId)) pickId = 'p';
+      G.factionPick = pickId;
+      const cols = 3; const cardW = 344; const cardH = 130; const gapX = 14; const gapY = 14;
+      const gridW = cols * cardW + (cols - 1) * gapX; const x0 = (W - gridW) / 2; const y0 = 184;
+      choices.forEach((ch, i) => {
+        const col = i % cols; const row = Math.floor(i / cols);
+        const x = x0 + col * (cardW + gapX); const y = y0 + row * (cardH + gapY);
+        const pv = scFactionPreview(def, ch.id);
+        const sel = pickId === ch.id;
+        panel(ctx, x, y, cardW, cardH, { fill: sel ? '#fff8e8' : 'rgba(252,247,236,.92)', r: 13, lw: sel ? 2.4 : 1.3, stroke: sel ? C.gold : C.line });
+        rr(ctx, x + 1, y + 12, 5, cardH - 24, 2); ctx.fillStyle = ch.isDefault ? C.red : pv.color; ctx.fill();
+        seal(ctx, x + 14, y + 12, ch.name.charAt(0), 38, ch.isDefault ? C.red : pv.color);
+        txt(ctx, ch.name, x + 62, y + 25, { size: 19, weight: 700, maxW: 180 });
+        txt(ctx, sel ? '✓ 已选' : ch.role, x + cardW - 14, y + 19, { size: 11.5, align: 'right', color: sel ? C.red : C.gold, weight: 700 });
+        txt(ctx, ch.isDefault ? ('剧本主角 · ' + (def.ruler || '天命所归')) : (ch.role + ' · ' + (ch.aggr >= 0.45 ? '兵锋甚锐' : (ch.aggr >= 0.25 ? '伺机而动' : '偏安一隅'))), x + 62, y + 44, { size: 11.2, color: C.faint, maxW: 266 });
+        txt(ctx, '据：' + (pv.regionNames.join('、') || '无地'), x + 16, y + 70, { size: 12.5, color: C.ink2, weight: 700, maxW: cardW - 30 });
+        txt(ctx, `地域 ${pv.regions} · 城池 ${pv.cities} · 初始兵力约 ${pv.troops}`, x + 16, y + 91, { size: 11.8, color: C.ink2, maxW: cardW - 30 });
+        const relTxt = ch.isDefault
+          ? ('开局敌对：' + ((def.hostile || []).map((fid) => (def.factions[fid] || {}).name).filter(Boolean).join('、') || '无 · 可自由经略'))
+          : (`开局与【${defaultName}】交战 · 其余势力可遣使周旋`);
+        txt(ctx, relTxt, x + 16, y + 111, { size: 10.8, color: ch.isDefault ? C.faint : C.red, maxW: cardW - 30 });
+        G.hot(x, y, cardW, cardH, () => { G.factionPick = ch.id; if (G.playSfx) G.playSfx('select'); });
+      });
+
+      // 选中势力详情（势力较少、下方留白时显示）
+      const selCh = choices.find((c) => c.id === pickId) || choices[0];
+      const selPv = scFactionPreview(def, selCh.id);
+      const rows = Math.ceil(choices.length / cols);
+      const gridBottom = y0 + rows * (cardH + gapY) - gapY;
+      const remain = 624 - gridBottom;
+      if (remain >= 120) {
+        const py = gridBottom + 16; const ph = Math.min(remain - 16, 204);
+        panel(ctx, x0, py, gridW, ph, { fill: 'rgba(252,247,236,.9)', r: 14, lw: 1.3 });
+        txt(ctx, `${selCh.name} · 势力详情`, x0 + 22, py + 30, { size: 19, weight: 700, color: selCh.isDefault ? C.red : C.ink });
+        txt(ctx, selCh.isDefault ? `剧本主角 · ${def.ruler} · 天命所归` : `${selCh.role} · 开局与【${defaultName}】交战`, x0 + 22, py + 54, { size: 12.5, color: C.faint });
+        const desc = selCh.isDefault
+          ? `继承【${defaultName}】基业：${def.intro}`
+          : `你选择割据势力【${selCh.name}】，开局据 ${selPv.regionNames.join('、') || '一隅'}，与【${defaultName}】交战；其余势力可遣使通好、结盟或征伐，胜利目标与剧本一致。`;
+        wrapText(ctx, desc, x0 + 22, py + 82, 500, 21, { size: 13, color: C.ink2, maxW: 500 });
+        const rx = x0 + 560; let ry = py + 30;
+        const lines = [
+          `初始国库：黄金 ${Math.round(def.gold / 70) + 2} 两 · 白银 ${Math.round(def.gold * 2 + 500)} 两 · 粮草 ${def.food}`,
+          `初始国情：民心 ${def.morale} · 威望 ${def.prestige} · 科技 ${def.tech || 34} · 行动点 4`,
+          `据地：${selPv.regions} 处地域 · ${selPv.cities} 座城池 · 初始兵力约 ${selPv.troops}`,
+          `本朝新政：${(def.policies || []).map((p) => p.name).join('、')}`,
+        ];
+        lines.forEach((ln) => {
+          rr(ctx, rx, ry - 5, 6, 6, 2); ctx.fillStyle = C.gold; ctx.fill();
+          txt(ctx, ln, rx + 14, ry, { size: 12.6, color: C.ink2, maxW: 470 });
+          ry += 27;
+        });
+      }
+      const lastSave = findLatestSaveForScenario(def.id);
+      btn(ctx, { x: x0, y: 640, w: 150, h: 42 }, '‹ 重选剧本', { size: 14 });
+      G.hot(x0, 640, 150, 42, () => G.setScreen('scenarioSelect'));
+      if (lastSave) {
+        btn(ctx, { x: x0 + 162, y: 640, w: 172, h: 42 }, '读取存档', { size: 14, sub: `${lastSave.name} · ${lastSave.meta.factionName || ''}`, subSize: 9 });
+        G.hot(x0 + 162, 640, 172, 42, () => { loadScenarioSlot(G, lastSave.key); });
+      }
+      txt(ctx, `已选：${selCh.name} · ${selPv.regions} 地 ${selPv.cities} 城 · 初始兵力约 ${selPv.troops}`, 472, 660, { size: 13.2, color: C.ink2, maxW: 450 });
+      txt(ctx, '入局后点右上「存档」可随时手动存档，系统每旬自动存档', 472, 678, { size: 10.8, color: C.faint, maxW: 450 });
+      btn(ctx, { x: 1044, y: 636, w: 196, h: 48 }, '开始游戏', { primary: true, size: 20 });
+      G.hot(1044, 636, 196, 48, () => {
+        if (G.loading || G.trans) return;
+        const idxNow = G.scenIdx; const fid = selCh.id; const nm = selCh.name;
+        startLoading({ dur: 1.35, seal: def.dyn, title: `${def.dyn} · ${def.title}`, sub: `势力：${nm} · 正在穿越时空…`, tip: def.intro.slice(0, 28) + (def.intro.length > 28 ? '…' : ''), cb: () => {
+          startTransition({ seal: nm.charAt(0), title: `${def.title} · ${nm}`, sub: `${def.year} · ${selCh.isDefault ? def.ruler : '以 ' + nm + ' 争雄天下'}`, tag: `第 ${idxNow + 1} 卷 · 历时 ${def.maxTurns} 个月`, dur: 1.2, cb: () => {
+            G.scenIdx = idxNow; G.factionPick = fid; G.openScenario(idxNow, fid);
+            G.toast(`已开始游戏：${def.dyn} · ${def.title}（${nm}）`);
           } });
         } });
       });
-      if (prog[def.id]) txt(ctx, '✓ 已通关，可再启此卷', 480, by + 22, { size: 13, color: C.jade, weight: 700 });
     }
 
     // =====================================================================
@@ -5169,12 +5455,17 @@
       btn(ctx, { x: 22, y: 13, w: 74, h: 34 }, '← 返回', { size: 13.5 });
       G.hot(22, 13, 74, 34, () => {
         if (G.duel) { G.leaveDuel && G.leaveDuel(); return; }
+        saveAutoScenario(G, S);
         G.scen = null; G.modal = null; G.setScreen('scenarioSelect');
       });
       seal(ctx, 104, 13, def.dyn, 32, C.red);
       txt(ctx, `${def.dyn} · ${def.title}`, 144, 25, { size: 16.5, weight: 700, maxW: 160 });
-      txt(ctx, `${def.year} · ${def.ruler}`, 144, 41, { size: 10.5, color: C.faint });
+      txt(ctx, (S.playerFaction && S.playerFaction !== 'p') ? `${S.playerName} · 争雄天下` : `${def.year} · ${def.ruler}`, 144, 41, { size: 10.5, color: C.faint, maxW: 160 });
       txt(ctx, scDateStr(S), 306, 23, { size: 13.5, weight: 700, color: C.ink });
+      if (!S.duel) {
+        btn(ctx, { x: 1124, y: 12, w: 118, h: 36 }, '存 / 读 档', { size: 13.5 });
+        G.hot(1124, 12, 118, 36, () => { G.modal = { t: 'save' }; });
+      }
       txt(ctx, '行动', 306, 40, { size: 10, color: C.faint });
       const pips = Math.min(S.apMax, 6);
       for (let i = 0; i < pips; i += 1) {
@@ -5618,7 +5909,53 @@
       ctx.fillStyle = 'rgba(18,14,10,.58)'; ctx.fillRect(-10, -10, W + 20, H + 20);
       const cx = W / 2;
       const S = G.scen;
-      if (m.t === 'audio') {
+      if (m.t === 'save') {
+        if (!S) { G.modal = null; return; }
+        const saves = loadScenarioSaves();
+        const defS = S.def;
+        panel(ctx, 240, 68, 784, 584, { fill: '#faf4e4', r: 18, lw: 2 });
+        drawGuochaoFrame(ctx, 250, 78, 764, 564, 'rgba(176,138,62,.5)');
+        txt(ctx, '剧本存档', cx, 104, { size: 24, align: 'center', weight: 700 });
+        txt(ctx, `${defS.dyn} · ${defS.title} · 势力：${S.playerName || defS.dyn} · ${scDateStr(S)} · 第 ${Math.min(S.turn, S.maxTurns)}/${S.maxTurns} 月`, cx, 128, { size: 12.6, align: 'center', color: C.ink2, maxW: 700 });
+        txt(ctx, '自动存档每旬（10 日）与离开剧本时自动写入 · 进度仅保存在本机 · 读档可切换不同势力的存档', cx, 148, { size: 11.3, align: 'center', color: C.faint, maxW: 700 });
+        SAVE_SLOTS.forEach((sl, i) => {
+          const item = saves[sl.k]; const y = 164 + i * 98;
+          panel(ctx, 256, y, 752, 88, { fill: item ? '#fff9ec' : 'rgba(42,33,24,.035)', r: 12, lw: 1.2, stroke: item ? 'rgba(176,138,62,.55)' : C.line });
+          rr(ctx, 266, y + 14, 82, 24, 12); ctx.fillStyle = sl.auto ? 'rgba(176,138,62,.22)' : 'rgba(158,47,40,.12)'; ctx.fill();
+          txt(ctx, sl.name, 307, y + 26, { size: 12.2, align: 'center', weight: 700, color: sl.auto ? C.gold : C.red });
+          txt(ctx, sl.auto ? '自动' : '手动', 307, y + 52, { size: 10, align: 'center', color: C.faint });
+          if (item && item.meta) {
+            const mt = item.meta;
+            txt(ctx, `${mt.title} · ${mt.factionName}`, 360, y + 25, { size: 14.8, weight: 700, maxW: 392 });
+            txt(ctx, `${mt.date} · 第 ${mt.turn} 月 · 白银 ${mt.gold} 两 · 粮草 ${mt.food} · 民心 ${mt.morale}`, 360, y + 48, { size: 11.8, color: C.ink2, maxW: 392 });
+            txt(ctx, `城池 ${mt.cities} · 地域 ${mt.regions} · 保存于 ${fmtSaveTime(item.savedAt)}`, 360, y + 68, { size: 11, color: C.faint, maxW: 392 });
+            btn(ctx, { x: 762, y: y + 27, w: 66, h: 34 }, '读 取', { size: 12.5 });
+            G.hot(762, y + 27, 66, 34, () => { loadScenarioSlot(G, sl.k); });
+            if (!sl.auto) {
+              btn(ctx, { x: 836, y: y + 27, w: 92, h: 34 }, '覆盖保存', { size: 12.5 });
+              G.hot(836, y + 27, 92, 34, () => {
+                const r = saveScenarioSlot(sl.k, S);
+                if (r.ok) { if (G.playSfx) G.playSfx('select'); G.toast(`已保存到${sl.name} · ${r.meta.date}`); G.modal = { t: 'save' }; } else G.toast(r.error, 'error');
+              });
+            }
+            btn(ctx, { x: 936, y: y + 27, w: 62, h: 34 }, '删除', { size: 12.5 });
+            G.hot(936, y + 27, 62, 34, () => { deleteScenarioSlot(sl.k); G.toast(`已删除${sl.name}`); G.modal = { t: 'save' }; });
+          } else {
+            txt(ctx, '空存档位 · 尚未保存进度', 360, y + 37, { size: 13.5, color: C.faint });
+            txt(ctx, sl.auto ? '自动存档将在开局后每旬写入；也可在下方手动保存' : '点击右侧「保存到此」记录当前剧本的势力、年月日与国情', 360, y + 60, { size: 11, color: C.faint, maxW: 400 });
+            if (!sl.auto) {
+              btn(ctx, { x: 836, y: y + 27, w: 128, h: 34 }, '保存到此', { size: 13 });
+              G.hot(836, y + 27, 128, 34, () => {
+                const r = saveScenarioSlot(sl.k, S);
+                if (r.ok) { if (G.playSfx) G.playSfx('select'); G.toast(`已保存到${sl.name} · ${r.meta.date}`); G.modal = { t: 'save' }; } else G.toast(r.error, 'error');
+              });
+            }
+          }
+        });
+        txt(ctx, '提示：读取存档将回到存档时的年月日、势力、疆域、兵力、国库与已颁国策。', cx, 574, { size: 11.2, align: 'center', color: C.faint, maxW: 700 });
+        btn(ctx, { x: 878, y: 596, w: 128, h: 36 }, '关 闭', { size: 14 });
+        G.hot(878, 596, 128, 36, () => { G.modal = null; });
+      } else if (m.t === 'audio') {
         const curId = audioDesiredTrack();
         panel(ctx, 300, 78, 664, 590, { fill: '#faf4e4', r: 18, lw: 2 });
         drawGuochaoFrame(ctx, 310, 88, 644, 570, 'rgba(176,138,62,.5)');
@@ -5983,7 +6320,7 @@
         txt(ctx, m.title, cx, 310, { size: 30, align: 'center', weight: 700, color: m.win ? C.red : C.ink2 });
         wrapText(ctx, m.desc, cx, 356, 420, 26, { size: 16, align: 'center', color: C.ink2 });
         btn(ctx, { x: 416, y: 462, w: 140, h: 46 }, '再启一卷', { primary: true, size: 16 });
-        G.hot(416, 462, 140, 46, () => { G.scen = newScenarioState(G.scenIdx); G.modal = null; });
+        G.hot(416, 462, 140, 46, () => { G.scen = newScenarioState(G.scenIdx, S.playerFaction || 'p'); G.modal = null; });
         btn(ctx, { x: 570, y: 462, w: 140, h: 46 }, '剧本列表', { size: 16 });
         G.hot(570, 462, 140, 46, () => { G.scen = null; G.modal = null; G.setScreen('scenarioSelect'); });
         btn(ctx, { x: 724, y: 462, w: 140, h: 46 }, '主菜单', { size: 16 });
@@ -6315,11 +6652,11 @@
     G.leaveBattle = G.leaveDuel;
 
     // 测试/调试入口
-    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS };
+    G.debug = { scAction, scBuild, scPlayerAttack, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS, scScenarioFactions, scFactionPreview, scPlayerFactionDefaultName, saveScenarioSlot, loadScenarioSlot, deleteScenarioSlot, loadScenarioSaves, restoreScenarioFromSave, saveAutoScenario, findLatestSaveForScenario, SAVE_SLOTS };
     // 兼容热更新/外部调试
-    G.openScenario = function (i) {
+    G.openScenario = function (i, factionId) {
       G.loading = null; G.trans = null;
-      G.scenIdx = clamp(Number(i) || 0, 0, SCENARIOS.length - 1); G.scen = newScenarioState(G.scenIdx);
+      G.scenIdx = clamp(Number(i) || 0, 0, SCENARIOS.length - 1); G.scen = newScenarioState(G.scenIdx, factionId);
       G.mapView = 'image';
       const mapKey = dynMapKeyFor(G.scen);
       ensureDynMap(mapKey);
@@ -6386,6 +6723,7 @@
         } else {
           if (G.screen === 'menu') { drawMenu(G.time); if (G.modal) drawModal(G.time); }
           else if (G.screen === 'scenarioSelect') drawScenarioSelect(G.time);
+          else if (G.screen === 'factionSelect') { drawFactionSelect(G.time); if (G.modal) drawModal(G.time); }
           else if (G.screen === 'scenario') {
             drawScenario(G.time);
             if (G.modal) drawModal(G.time);

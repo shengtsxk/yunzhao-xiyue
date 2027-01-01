@@ -512,6 +512,46 @@ test('游戏音频 v2：五首国风配乐、音量与曲目面板、战事音�
   assert.match(bridge, /iosCall\('sheetFetch'/);
 });
 
+test('剧本模式：势力选择、开始游戏、保存/读取/自动存档与多势力开局', () => {
+  assert.match(game, /const PLAYER_FACTION_NAMES = \{/);
+  assert.match(game, /function scPlayerFactionDefaultName\(def\)/);
+  assert.match(game, /function scScenarioFactions\(def\)/);
+  assert.match(game, /function scFactionPreview\(def, fid\)/);
+  assert.match(game, /function newScenarioState\(idx, factionId\)/);
+  assert.match(game, /choice = factionId/);
+  assert.match(game, /factions\.oldp = \{ name: defaultName, aggr: 0\.32 \}/);
+  assert.match(game, /playerFaction: choice, playerName/);
+  assert.match(game, /relations\.oldp = \{ status: 'war', score: 8, napTurns: 0 \}/);
+  // 势力选择界面 + 开始游戏按钮
+  assert.match(game, /function drawFactionSelect\(t\)/);
+  assert.match(game, /G\.screen === 'factionSelect'/);
+  assert.match(game, /选择势力 · 开始/);
+  assert.match(game, /'开始游戏'/);
+  assert.match(game, /已选：\$\{selCh\.name\}/);
+  assert.match(game, /G\.openScenario\(idxNow, fid\)/);
+  assert.match(game, /G\.openScenario = function \(i, factionId\)/);
+  // 存档系统
+  assert.match(game, /SCENARIO_SAVE_KEY = 'moyun\.ca\.saves\.v1'/);
+  assert.match(game, /const SAVE_SLOTS = \[/);
+  assert.match(game, /function serializeScenario\(S\)/);
+  assert.match(game, /function saveScenarioSlot\(key, S\)/);
+  assert.match(game, /function restoreScenarioFromSave\(slot\)/);
+  assert.match(game, /function loadScenarioSlot\(G, key\)/);
+  assert.match(game, /function saveAutoScenario\(G, S\)/);
+  assert.match(game, /function findLatestSaveForScenario\(scenId\)/);
+  assert.match(game, /function deleteScenarioSlot\(key\)/);
+  assert.match(game, /S\.rt\.dayAcc -= RT_DAY_SEC; guard \+= 1;\s+scAdvanceOneDay\(S\);\s+if \(!S\.duel && S\.date && \(S\.date\.d === 1 \|\| S\.date\.d === 11 \|\| S\.date\.d === 21\)\) saveAutoScenario\(G, S\);/);
+  assert.match(game, /if \(m\.t === 'save'\)/);
+  assert.match(game, /剧本存档/);
+  assert.match(game, /覆盖保存/);
+  assert.match(game, /保存到此/);
+  assert.match(game, /存 \/ 读 档/);
+  assert.match(game, /继续存档/);
+  assert.match(game, /saveAutoScenario\(G, S\);\s+G\.scen = null; G\.modal = null; G\.setScreen\('scenarioSelect'\);/);
+  assert.match(game, /G\.scen = newScenarioState\(G\.scenIdx, S\.playerFaction \|\| 'p'\)/);
+  assert.match(game, /G\.debug = \{.*saveScenarioSlot, loadScenarioSlot/s);
+});
+
 test('独立 GitHub 项目：云昭·曦月热更与发布地址指向 shengtsxk/yunzhao-xiyue', () => {
   const updater = fs.readFileSync(path.join(root, 'src/main/core/updater.js'), 'utf8');
   assert.match(updater, /raw\.githubusercontent\.com\/shengtsxk\/yunzhao-xiyue\/main\/launcher\/hotfix\/latest\.json/);
