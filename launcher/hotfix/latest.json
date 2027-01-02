@@ -1,17 +1,16 @@
 {
-  "version": "1.8.1",
-  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.1.zip",
-  "zipFallbackUrls": [
-    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.1.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.1.zip",
-    "https://aka.doubaocdn.com/s/0Jod8mkMsM"
-  ],
-  "sha256": "3abfc8984cb18083ddc8a0d120e1a437cd9d21b4261e8a41e4b11435a27d9296",
-  "size": 14925325,
+  "version": "1.8.2",
+  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.2.zip",
+  "sha256": "7366bcd787ea7416294877c065fa736b318422f2308a72c3cb534b599fd310be",
+  "size": 14953085,
   "minVersion": "1.3.0",
-  "publishedAt": "2027-01-02T12:03:35.690Z",
+  "publishedAt": "2027-01-02T12:37:21.660Z",
   "notes": [
-    "正式服 1.8.1：高山流水新增「按搜索的乐谱演奏」——搜谱即自动按谱示范演奏；新增内置热歌可演奏谱库（青花瓷/小星星/孤勇者/稻香/童年/月亮代表我的心/天空之城等）；搜索结果直接点「▶ 演奏」，支持「按此谱跟弹」；网页曲谱图自动查找同名可演奏谱；简谱空间增加重试与本地缓存",
-    "修复正式服仍显示体验服标识的问题"
+    "正式服 1.8.2：《中国古代模拟器》全面更新——修复敌国无都城；偷袭胜率大幅提高（攻伐×1.5/敌防×0.72）；新增精兵系统、每城容兵上限（修兵营+4万/级、补给站+2万/级）；补给站提高收入+6%/级与行军速度+8%/级；官员扩充至36位并新增官员腐败/异心与奸臣系统；新增谣言传播；删除调兵并支持进攻时调遣任意己方城池兵力合攻；安史之乱「潼关失守」长安与关中归安史、唐室迁都成都；威望直接增减战力且腐败每点-1%战力；诸葛亮任丞相5年内将腐败降至10并永久<10；初始黄金按银两同量级重设；隋唐宋明清新增三年一科科举取士"
+  ],
+  "zipFallbackUrls": [
+    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.2.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.2.zip",
+    "https://aka.doubaocdn.com/s/XY1AT69qEG"
   ]
 }
