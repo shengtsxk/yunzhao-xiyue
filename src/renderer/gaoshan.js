@@ -174,6 +174,168 @@
       ],
     },
   ];
+  // 搜索热歌可演奏谱库：联网搜谱前先命中本地，保证热门曲目「搜到即能按谱演奏」
+  // notes 写法与古曲简谱一致：[级数 0-7, 拍数, 八度偏移]，八度偏移省略为 0，-1 为低八度、1 为高八度。
+  var SEARCHABLE_SCORES = [
+    {
+      id: 'hot_qinghuaci', title: '青花瓷', aliases: ['qinghuaci', 'qing hua ci', '周杰伦', '周杰倫'],
+      sub: '内置热谱 · 周杰伦《青花瓷》副歌', key: '1=C', root: 60, tempo: 76, timbre: 'guzheng',
+      notes: [
+        [5, 1], [5, 1], [3, 1], [2, 1], [3, 1], [6, 1, -1], [2, 1], [3, 1], [5, 1], [3, 1], [2, 1],
+        [5, 1], [5, 1], [3, 1], [2, 1], [3, 1], [5, 1, -1], [2, 1], [3, 1], [5, 1], [2, 1], [1, 1],
+        [1, 1], [2, 1], [3, 1], [5, 1], [6, 1], [5, 1], [3, 1], [5, 1], [3, 1], [3, 1], [2, 1], [2, 1],
+        [1, 1], [2, 1], [1, 1], [2, 1], [1, 1], [2, 1], [3, 1], [5, 1], [3, 2],
+        [5, 1], [5, 1], [3, 1], [2, 1], [3, 1], [6, 1, -1], [2, 1], [3, 1], [5, 1], [3, 1], [2, 1],
+        [5, 1], [5, 1], [3, 1], [2, 1], [3, 1], [5, 1, -1], [2, 1], [3, 1], [5, 1], [2, 1], [1, 1],
+        [1, 1], [2, 1], [3, 1], [5, 1], [6, 1], [5, 1], [3, 1], [5, 1], [3, 1], [3, 1], [2, 1], [2, 1],
+        [5, 1], [3, 1], [2, 1], [2, 1], [1, 2],
+      ],
+    },
+    {
+      id: 'hot_xiaoxingxing', title: '小星星', aliases: ['twinkle twinkle', '一闪一闪亮晶晶'],
+      sub: '内置儿歌 · 小星星', key: '1=C', root: 60, tempo: 96, timbre: 'piano',
+      notes: [
+        [1, 1], [1, 1], [5, 1], [5, 1], [6, 1], [6, 1], [5, 2],
+        [4, 1], [4, 1], [3, 1], [3, 1], [2, 1], [2, 1], [1, 2],
+        [5, 1], [5, 1], [4, 1], [4, 1], [3, 1], [3, 1], [2, 2],
+        [5, 1], [5, 1], [4, 1], [4, 1], [3, 1], [3, 1], [2, 2],
+        [1, 1], [1, 1], [5, 1], [5, 1], [6, 1], [6, 1], [5, 2],
+        [4, 1], [4, 1], [3, 1], [3, 1], [2, 1], [2, 1], [1, 2],
+      ],
+    },
+    {
+      id: 'hot_guyongzhe', title: '孤勇者', aliases: ['陈奕迅', 'guyongzhe'],
+      sub: '内置热谱 · 孤勇者（副歌选段）', key: '1=C', root: 57, tempo: 88, timbre: 'piano',
+      notes: [
+        [1, 1], [3, 1], [3, 1], [3, 1], [3, 1], [2, 1], [3, 1], [3, 1], [2, 1], [3, 1], [2, 1], [3, 1], [2, 1], [5, 1],
+        [1, 1], [3, 1], [3, 1], [3, 1], [3, 1], [2, 1], [3, 1], [2, 1], [4, 1], [4, 1], [4, 1], [3, 1], [4, 1], [3, 1], [5, 1],
+        [5, 1], [2, 1], [5, 1], [4, 1], [5, 1], [4, 1], [5, 1], [4, 1],
+        [5, 1], [2, 1], [5, 1], [2, 1], [5, 1], [4, 1], [5, 1], [4, 1], [5, 1], [4, 1],
+        [3, 1], [4, 1], [5, 1], [1, 1], [3, 1], [5, 1], [4, 1], [5, 1], [4, 1], [3, 1], [1, 1],
+        [1, 1], [2, 1], [3, 1], [4, 1], [2, 1], [3, 1], [3, 1],
+        [3, 1], [2, 1], [3, 1], [4, 1], [2, 1], [3, 1], [3, 1],
+        [3, 1], [4, 1], [5, 1], [4, 1], [5, 1], [4, 1], [5, 1],
+        [5, 1], [4, 1], [5, 1], [2, 1], [5, 2],
+        [1, 1], [2, 1], [3, 1], [4, 1], [2, 1], [3, 1], [3, 1],
+        [3, 1], [2, 1], [3, 1], [4, 1], [2, 1], [3, 1], [3, 1],
+        [3, 1], [4, 1], [5, 1], [4, 1], [5, 1], [4, 1], [5, 1], [5, 1],
+        [1, 2], [2, 1], [3, 1], [4, 1], [2, 1], [3, 3],
+      ],
+    },
+    {
+      id: 'hot_daoxiang', title: '稻香', aliases: ['周杰伦', '周杰倫', 'daoxiang'],
+      sub: '内置热谱 · 稻香（副歌选段）', key: '1=C', root: 60, tempo: 86, timbre: 'piano',
+      notes: [
+        [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [3, 1], [2, 1], [1, 1],
+        [1, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [1, 1], [6, 1, -1],
+        [6, 1, -1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [2, 1], [2, 1], [2, 1], [1, 1], [3, 1],
+        [3, 2], [0, 1], [3, 1], [5, 1],
+        [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [3, 1], [2, 1], [1, 1],
+        [1, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [1, 1], [6, 1, -1],
+        [6, 1, -1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [2, 1], [2, 1], [2, 2], [1, 1],
+        [1, 2], [0, 1], [0, 1], [1, 2],
+      ],
+    },
+    {
+      id: 'hot_tongnian', title: '童年', aliases: ['罗大佑', '罗大佑 童年', 'tongnian'],
+      sub: '内置热谱 · 童年（选段）', key: '1=G', root: 55, tempo: 92, timbre: 'piano',
+      notes: [
+        [0, 1], [3, 1], [5, 1], [5, 1], [5, 1], [3, 1], [6, 1], [6, 1], [7, 1], [6, 1], [6, 1], [6, 1], [6, 1], [5, 1],
+        [1, 1, 1], [1, 1, 1], [1, 1, 1], [6, 1], [1, 1, 1], [6, 1], [5, 3],
+        [0, 1], [3, 1], [5, 1], [5, 1], [5, 1], [3, 1], [6, 1], [6, 1], [7, 1], [6, 1], [6, 1], [6, 1], [6, 1], [5, 1],
+        [1, 1, 1], [1, 1, 1], [1, 1, 1], [6, 1], [6, 1], [1, 1, 1], [2, 3, 1],
+        [5, 1], [5, 1], [5, 1], [5, 1], [5, 1], [3, 1], [2, 1], [1, 3, 1], [1, 1, 1], [6, 1], [6, 1], [1, 1, 1], [6, 1], [1, 3, 1],
+        [2, 1, 1], [2, 1, 1], [2, 1, 1], [2, 1, 1], [2, 1, 1], [1, 1], [3, 1], [2, 1], [2, 3],
+        [3, 1], [3, 1], [3, 1], [3, 1], [3, 1], [2, 1], [2, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [2, 1, 1], [1, 1, 1], [6, 1], [5, 1],
+        [5, 1], [5, 1], [5, 1], [6, 1], [5, 1], [2, 1], [3, 1], [1, 4, 1],
+      ],
+    },
+    {
+      id: 'hot_yueliang', title: '月亮代表我的心', aliases: ['邓丽君', 'yueliang', '月亮'],
+      sub: '内置热谱 · 月亮代表我的心（选段）', key: '1=C', root: 60, tempo: 70, timbre: 'piano',
+      notes: [
+        [5, 1, -1], [1, 1], [3, 1], [5, 1], [1, 1, 1], [7, 1], [3, 1], [5, 1],
+        [5, 1], [6, 1], [7, 1], [1, 1, 1], [6, 1], [5, 1], [3, 1], [2, 1],
+        [1, 1], [1, 1], [1, 1], [3, 1], [2, 2], [1, 1], [1, 1], [1, 1], [2, 1], [2, 1], [3, 2],
+        [3, 1], [2, 1], [1, 1], [6, 1, -1], [2, 1], [3, 2],
+        [3, 1], [2, 2], [0, 1], [5, 1, -1], [3, 1], [2, 1], [1, 1], [5, 1, -1], [7, 1, -1], [1, 2],
+        [5, 1, -1], [1, 1], [3, 1], [5, 1], [1, 1, 1], [7, 1], [3, 1], [5, 1],
+        [5, 1], [6, 1], [7, 1], [1, 1, 1], [6, 1], [5, 1], [3, 1], [2, 1],
+        [1, 1], [1, 1], [1, 1], [3, 1], [2, 2], [1, 1], [1, 1], [1, 1], [2, 1], [2, 1], [3, 2],
+        [2, 2], [5, 1, -1], [7, 1, -1], [1, 4],
+      ],
+    },
+    {
+      id: 'hot_skycity', title: '天空之城', aliases: ['伴随着你', 'castle in the sky', '久石让', '天空の城'],
+      sub: '内置热谱 · 天空之城（主题选段）', key: '1=C', root: 57, tempo: 76, timbre: 'piano',
+      notes: [
+        [6, 1], [7, 1], [1, 1.5, 1], [7, 0.5], [1, 1, 1], [3, 1, 1], [7, 3], [3, 1, 1],
+        [6, 1], [7, 1], [1, 1.5, 1], [7, 0.5], [1, 1, 1], [6, 1], [5, 3],
+        [3, 1], [4, 1], [5, 1], [6, 1], [5, 1], [6, 1], [1, 1, 1], [5, 3], [1, 1, 1],
+        [6, 1], [7, 1], [1, 1, 1], [2, 1, 1], [3, 1, 1], [3, 4, 1],
+      ],
+    },
+    {
+      id: 'hot_huanlesong', title: '欢乐颂', aliases: ['ode to joy', '贝多芬'],
+      sub: '内置名曲 · 欢乐颂', key: '1=C', root: 60, tempo: 100, timbre: 'piano',
+      notes: [
+        [3, 1], [3, 1], [4, 1], [5, 1], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1], [1, 1], [2, 1], [3, 1], [3, 1.5], [2, 0.5], [2, 2],
+        [3, 1], [3, 1], [4, 1], [5, 1], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1], [1, 1], [2, 1], [3, 1], [2, 1.5], [1, 0.5], [1, 2],
+        [2, 1], [2, 1], [3, 1], [1, 1], [2, 0.75], [3, 0.25], [4, 1], [3, 1], [1, 1], [2, 0.75], [3, 0.25], [4, 1], [3, 1], [2, 1], [1, 1], [2, 1], [5, 2, -1],
+        [3, 1], [3, 1], [4, 1], [5, 1], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1], [1, 1], [2, 1], [3, 1], [2, 1.5], [1, 0.5], [1, 2],
+      ],
+    },
+    {
+      id: 'hot_songbie', title: '送别', aliases: ['长亭外', '李叔同', 'songbie'],
+      sub: '内置名曲 · 送别', key: '1=C', root: 60, tempo: 66, timbre: 'guqin',
+      notes: [
+        [5, 1], [3, 1], [5, 1.5], [1, 0.5, 1], [6, 1], [1, 1, 1], [5, 3],
+        [5, 1], [1, 1], [2, 1], [3, 1], [2, 1], [1, 1], [2, 3],
+        [5, 1], [3, 1], [5, 1.5], [1, 0.5, 1], [6, 1], [1, 1, 1], [5, 3],
+        [5, 1], [2, 1], [3, 1], [4, 1], [7, 1, -1], [1, 3, 1],
+      ],
+    },
+  ];
+  function localScoreSearch(query) {
+    var q = normQuery(query);
+    if (!q) return [];
+    var pool = [];
+    BUILTIN_SCORES.forEach(function (sc) {
+      var aliases = sc.id === 'gaoshan' ? ['伯牙', '古琴'] : (sc.id === 'moli' ? ['江苏民歌', '民谣'] : []);
+      pool.push({ kind: 'builtin', key: 'builtin:' + sc.id, id: sc.id, def: sc, title: sc.title, aliases: aliases });
+    });
+    SEARCHABLE_SCORES.forEach(function (sc) {
+      pool.push({ kind: 'local', key: 'local:' + sc.id, id: sc.id, def: sc, title: sc.title, aliases: sc.aliases || [] });
+    });
+    var hits = [];
+    pool.forEach(function (x) {
+      var names = [x.title].concat(x.aliases || []);
+      var best = 0;
+      names.forEach(function (nm, nameIdx) {
+        var t = normQuery(nm);
+        if (!t) return;
+        var isTitle = nameIdx === 0;
+        var score = 0;
+        if (t === q) score = 140;
+        else if (isTitle && t.indexOf(q) === 0) score = 112;
+        else if (isTitle && t.indexOf(q) >= 0) score = 96;
+        else if (isTitle && q.length >= 2 && q.indexOf(t) >= 0) score = 78;
+        else if (!isTitle && q.length >= 2 && t.indexOf(q) === 0) score = 104;
+        else if (!isTitle && q.length >= 2 && t.indexOf(q) >= 0) score = 86;
+        if (score > best) best = score;
+      });
+      if (best) hits.push({ x: x, score: best - Math.min(16, x.title.length * 0.25) });
+    });
+    hits.sort(function (a, b) { return b.score - a.score; });
+    return hits.slice(0, 4).map(function (h) {
+      var x = h.x;
+      return {
+        kind: x.kind, key: x.key, id: x.id, title: x.title, artist: '',
+        source: '内置热谱', sub: '可立即按谱演奏 · ' + (x.def.sub || '内置简谱'),
+        url: '', pageUrl: '',
+      };
+    });
+  }
   var KEY_ROOTS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function keyRootOf(keyStr) {
     var m = /([A-Ga-g])\s*([#b♯♭]?)/.exec(String(keyStr || 'C'));
@@ -503,7 +665,7 @@
     replay: { id: null, timers: [], voices: [] },
     demo: { playing: false, raf: 0, voices: [], timers: [], startCtx: 0, beatSec: 0, endT: 0, activeIdx: -1 },
     scoreIdx: 0, scoreSpeed: 1, scoreImportOpen: false,
-    onlineSearch: { busy: false, query: '', results: [], status: '', error: '', loadedKey: '', viewer: null, autoLoaded: false },
+    onlineSearch: { busy: false, query: '', results: [], status: '', error: '', loadedKey: '', viewer: null, autoLoaded: false, playable: null, playableAlt: null },
     panelTab: 'results',
     searchDone: false,
     subPage: 'hall',
@@ -1445,7 +1607,7 @@
     var host = GS.root && $('#gs-score-tabs', GS.root);
     if (!host) return;
     host.innerHTML = SCORES.map(function (sc, i) {
-      var badge = sc.imported ? '<i class="gs-score-imp">' + (sc.origin === 'online' ? '在线' : '导入') + '</i>' : '';
+      var badge = sc.imported ? '<i class="gs-score-imp">' + (sc.origin === 'online' ? '在线' : (sc.origin === 'local' ? '搜谱' : '导入')) + '</i>' : '';
       return '<button type="button" class="gs-score-tab' + (i === GS.scoreIdx ? ' on' : '') + '" data-gs="score-pick" data-idx="' + i + '">' + esc(sc.title) + badge + '</button>';
     }).join('');
   }
@@ -1506,6 +1668,7 @@
       var bar = GS.root.querySelector('.gs-score-progress i');
       if (bar) bar.style.width = '0%';
     }
+    if (typeof updateSearchNowBar === 'function') updateSearchNowBar();
   }
   function playScoreDemo() {
     if (GS.demo.playing) { stopScoreDemo(); return; }
@@ -1537,6 +1700,7 @@
     });
     var btn = GS.root && $('#gs-demo-btn', GS.root);
     if (btn) btn.textContent = '■ 停止示范';
+    if (typeof updateSearchNowBar === 'function') updateSearchNowBar();
     var bar = GS.root && GS.root.querySelector('.gs-score-progress i');
     function loop() {
       if (!GS.demo.playing) return;
@@ -2511,13 +2675,15 @@
     return items;
   }
   async function runOnlineSearch(query) {
+    var local = [];
+    try { local = localScoreSearch(query); } catch (_) { local = []; }
     var tasks = [
       withTimeout(jpSpaceSearch(query), 11000, []),
       withTimeout(bitMidiSearch(query), 9000, []),
       withTimeout(bingSheetSearch(query), 9000, []),
     ];
     var out = await Promise.all(tasks);
-    return { jianpu: out[0] || [], midi: out[1] || [], web: out[2] || [] };
+    return { local: local, jianpu: out[0] || [], midi: out[1] || [], web: out[2] || [] };
   }
   function doOnlineSearchFromInput() {
     var input = GS.root && $('#gs-osearch-input', GS.root);
@@ -2526,17 +2692,47 @@
   async function doOnlineSearch(query) {
     query = String(query == null ? '' : query).trim();
     if (!query) { toast('请输入歌名或曲名，例如：青花瓷', 'error'); return; }
+    stopScoreDemo(true); stopFollow(true);
     var st = GS.onlineSearch;
-    st.busy = true; st.query = query; st.results = []; st.error = ''; st.viewer = null; st.loadedKey = ''; st.autoLoaded = false;
+    st.seq = (st.seq || 0) + 1;
+    var seq = st.seq;
+    st.busy = true; st.query = query; st.results = []; st.error = ''; st.viewer = null; st.loadedKey = ''; st.autoLoaded = false; st.playable = null; st.playableAlt = null;
+    var local = [];
+    try { local = localScoreSearch(query); } catch (_) { local = []; }
+    if (local.length) {
+      // 命中内置热谱：立即载入并开始演奏，在线曲谱在后台补充结果
+      st.results = local.slice();
+      st.busy = false;
+      st.status = '已命中内置热谱《' + local[0].title + '》，正在按搜索的乐谱演奏…（同时检索在线曲谱）';
+      renderOnlineSearch();
+      await loadOnlineResult(local[0], true, { autoPlay: true });
+      runOnlineSearch(query).then(function (got) {
+        if (GS.onlineSearch !== st || st.query !== query || st.seq !== seq) return;
+        var extra = [].concat(got.jianpu || [], got.midi || [], got.web || []);
+        var seen = {}; st.results.forEach(function (r) { seen[r.key] = true; });
+        extra = extra.filter(function (r) { if (seen[r.key]) return false; seen[r.key] = true; return true; });
+        if (!extra.length) { st.status = '已按搜索的乐谱演奏《' + local[0].title + '》（内置热谱 · ' + local[0].sub + '）'; renderOnlineSearch(); return; }
+        st.results = st.results.concat(extra);
+        var parts = [];
+        if (got.jianpu && got.jianpu.length) parts.push('简谱空间 ' + got.jianpu.length);
+        if (got.midi && got.midi.length) parts.push('BitMidi ' + got.midi.length);
+        if (got.web && got.web.length) parts.push('网页曲谱 ' + got.web.length);
+        st.status = '已按搜索的乐谱演奏《' + local[0].title + '》（内置热谱），后台另找到 ' + extra.length + ' 条在线曲谱' + (parts.length ? '（' + parts.join(' · ') + '）' : '') + '，可点「▶ 演奏」切换';
+        renderOnlineSearch();
+        if (GS.demo.playing) updateSearchNowBar();
+      }).catch(function () {});
+      return;
+    }
     st.status = '正在联网自动搜谱：「' + query + '」…（简谱空间 · BitMidi · 网页曲谱）';
     renderOnlineSearch();
     var got;
     try {
       got = await runOnlineSearch(query);
     } catch (err) {
-      got = { jianpu: [], midi: [], web: [] };
+      got = { local: [], jianpu: [], midi: [], web: [] };
       st.error = (err && err.message) || '网络请求失败';
     }
+    if (GS.onlineSearch !== st || st.seq !== seq) return;
     var results = [].concat(got.jianpu || [], got.midi || [], got.web || []);
     // 去重
     var seen = {}; results = results.filter(function (r) { if (seen[r.key]) return false; seen[r.key] = true; return true; });
@@ -2546,14 +2742,33 @@
     if (got.midi && got.midi.length) parts.push('BitMidi ' + got.midi.length);
     if (got.web && got.web.length) parts.push('网页曲谱 ' + got.web.length);
     if (results.length) {
-      st.status = '找到 ' + results.length + ' 条结果' + (parts.length ? '（' + parts.join(' · ') + '）' : '') + '，正在自动载入最佳匹配…';
-      renderOnlineSearch();
       var first = results.filter(function (r) { return r.kind === 'jianpu'; })[0] || results.filter(function (r) { return r.kind === 'midi'; })[0] || results[0];
-      if (first) await loadOnlineResult(first, true);
+      var firstPlayable = first && first.kind !== 'web';
+      st.status = '找到 ' + results.length + ' 条结果' + (parts.length ? '（' + parts.join(' · ') + '）' : '') + (firstPlayable ? '，正在自动载入并演奏《' + first.title + '》…' : '，正在自动载入最佳匹配…');
+      renderOnlineSearch();
+      if (first) await loadOnlineResult(first, true, { autoPlay: true });
     } else {
       st.status = st.error ? ('在线搜谱失败：' + st.error + '。可点「打开网页搜谱」用浏览器查找。') : ('未找到「' + query + '」的可演奏数字谱，可试试更短的歌名或英文名，或打开网页搜谱查看曲谱图。');
       renderOnlineSearch();
     }
+  }
+  function updateSearchNowBar() {
+    if (!GS.root) return;
+    var el = $('#gs-osearch-now', GS.root);
+    if (!el) return;
+    var st = GS.onlineSearch;
+    var p = st && st.playable;
+    if (!p) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    var playing = GS.demo.playing && p.idx === GS.scoreIdx;
+    var following = GS.follow.active && GS.follow.sc && GS.follow.sc.title === p.title;
+    el.innerHTML = '<span class="gs-osearch-now-tag">按搜索谱演奏</span>' +
+      '<b>《' + esc(p.title) + '》</b>' +
+      '<em>' + esc(p.meta || '') + '</em>' +
+      '<span class="gs-osearch-now-actions">' +
+      '<button type="button" class="gs-osearch-now-btn is-primary" data-gs="osearch-now-play">' + (playing ? '⏹ 停止演奏' : '▶ 演奏此谱') + '</button>' +
+      '<button type="button" class="gs-osearch-now-btn" data-gs="osearch-now-follow">' + (following ? '■ 退出跟谱' : '🎯 按此谱跟弹') + '</button>' +
+      '</span>';
   }
   function renderOnlineSearch() {
     if (!GS.root) return;
@@ -2576,12 +2791,16 @@
       else {
         listEl.hidden = false;
         listEl.innerHTML = st.results.map(function (r) {
-          var badge = r.kind === 'jianpu' ? '可演奏' : (r.kind === 'midi' ? 'MIDI 转谱' : '曲谱图');
+          var playable = r.kind !== 'web';
+          var badge = r.kind === 'jianpu' ? '可演奏' : (r.kind === 'midi' ? 'MIDI 转谱' : ((r.kind === 'local' || r.kind === 'builtin') ? '内置可演奏' : '曲谱图'));
           var cls = 'gs-osearch-item' + (r.kind === 'web' ? ' is-web' : '') + (st.loadedKey === r.key ? ' on' : '');
-          return '<button type="button" class="' + cls + '" data-gs="osearch-pick" data-key="' + esc(r.key) + '"' + (st.busy ? ' disabled' : '') + '>' +
+          var action = playable
+            ? '<button type="button" class="gs-osearch-play" data-gs="osearch-play" data-key="' + esc(r.key) + '">▶ 演奏</button>'
+            : '<span class="gs-osearch-kind">' + esc(badge) + '</span>';
+          return '<div class="' + cls + '" role="button" tabindex="0" data-gs="osearch-pick" data-key="' + esc(r.key) + '"' + (st.busy ? ' aria-disabled="true"' : '') + '>' +
             '<span class="gs-osearch-badge">' + esc(r.source) + '</span>' +
             '<span class="gs-osearch-main"><b>' + esc(r.title) + '</b><em>' + esc(r.sub || badge) + '</em></span>' +
-            '<span class="gs-osearch-kind">' + esc(badge) + '</span></button>';
+            action + '</div>';
         }).join('');
       }
     }
@@ -2590,14 +2809,19 @@
       else {
         viewEl.hidden = false;
         viewEl.innerHTML = '<div class="gs-osearch-viewer-head"><b>' + esc(st.viewer.title || '在线曲谱') + '</b><span>' + esc(st.viewer.source || '') + '</span>' +
-          '<span class="gs-osearch-viewer-actions"><button type="button" class="gs-mini-btn" data-gs="osearch-open-url" data-url="' + esc(st.viewer.url || '') + '">打开原网页 ↗</button>' +
+          '<span class="gs-osearch-viewer-actions">' +
+          (st.playableAlt ? '<button type="button" class="gs-mini-btn gs-mini-accent" data-gs="osearch-play-alt">▶ 演奏同名谱《' + esc(st.playableAlt.title) + '》</button>' : '') +
+          '<button type="button" class="gs-mini-btn" data-gs="osearch-open-url" data-url="' + esc(st.viewer.url || '') + '">打开原网页 ↗</button>' +
           '<button type="button" class="gs-mini-btn" data-gs="osearch-close-viewer">关闭预览</button></span></div>' +
           '<div class="gs-osearch-viewer-img"><img src="' + st.viewer.dataUrl + '" alt="在线曲谱图"></div>';
       }
     }
+    updateSearchNowBar();
   }
   function addOnlineScore(sc, key, item) {
-    sc.imported = true; sc.origin = 'online'; sc.sourceUrl = item.pageUrl || item.url || '';
+    sc.imported = true;
+    sc.origin = (item && (item.kind === 'local' || item.kind === 'builtin')) ? 'local' : 'online';
+    sc.sourceUrl = (item && (item.pageUrl || item.url)) || sc.sourceUrl || ('local://' + (item && item.id ? item.id : sc.id || sc.title));
     GS.imported = (GS.imported || []).filter(function (x) { return x.sourceUrl !== sc.sourceUrl; });
     GS.imported.push(sc);
     writeStore(STORE_KEYS.scores, GS.imported);
@@ -2612,6 +2836,9 @@
     GS.scoreIdx = idx;
     renderScore();
     GS.onlineSearch.loadedKey = key;
+    GS.onlineSearch.playable = { idx: idx, key: key, title: sc.title, meta: (item && item.source ? item.source + ' · ' : '') + sc.timeline.filter(function (n) { return n.midi != null; }).length + ' 音 · ' + sc.tempo + ' BPM', sourceId: sc.sourceUrl };
+    updateSearchNowBar();
+    return idx;
   }
   function jpNotationToScore(rawText, item) {
     var raw = String(rawText || '').replace(/\r/g, '');
@@ -2644,14 +2871,66 @@
     sc.origin = 'online';
     return sc;
   }
+  async function fetchJpSpaceSongHtml(id) {
+    var cacheKey = 'moyun.gs.jpSong.' + id;
+    var cached = null;
+    try { cached = readStore(cacheKey, null); } catch (_) { cached = null; }
+    if (cached && cached.html && Date.now() - cached.at < 7 * 24 * 3600 * 1000) return cached.html;
+    var urls = ['https://jianpu.space/zh-tw/songList/' + id, 'https://jianpu.space/en/songList/' + id, 'https://jianpu.space/songList/' + id];
+    var lastErr = null;
+    for (var attempt = 0; attempt < urls.length; attempt += 1) {
+      try {
+        var html = await sheetFetchText(urls[attempt]);
+        if (html && /id=["']jianpuOut["']/i.test(html)) {
+          try { writeStore(cacheKey, { at: Date.now(), html: html }); } catch (_) { /* ignore */ }
+          return html;
+        }
+        lastErr = new Error('简谱页面未包含简谱内容');
+      } catch (err) {
+        lastErr = err;
+      }
+      if (attempt < urls.length - 1) await new Promise(function (resolve) { setTimeout(resolve, 380); });
+    }
+    if (cached && cached.html) return cached.html;
+    throw new Error((lastErr && lastErr.message) || '简谱空间暂时不可用');
+  }
   async function loadJpSpaceItem(item) {
-    var html = await sheetFetchText('https://jianpu.space/zh-tw/songList/' + item.id);
-    var m = html.match(/<div[^>]+id="jianpuOut"[^>]*>([\s\S]*?)<\/div>/i);
+    var html = await fetchJpSpaceSongHtml(item.id);
+    var m = html.match(/<div[^>]+id=["']jianpuOut["'][^>]*>([\s\S]*?)<\/div>/i);
     if (!m) throw new Error('未在简谱空间页面找到简谱内容');
     var raw = m[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
     raw = decodeHtmlText(raw);
     var sc = jpNotationToScore(raw, item);
     sc.id = 'net-jp-' + item.id.slice(-10) + '-' + Date.now().toString(36);
+    return sc;
+  }
+  function loadLocalScoreItem(item) {
+    if (item.kind === 'builtin') {
+      rebuildScores();
+      var bi = -1;
+      for (var i = 0; i < SCORES.length; i++) if (!SCORES[i].imported && SCORES[i].title === item.title) { bi = i; break; }
+      if (bi < 0) throw new Error('未找到内置曲谱《' + item.title + '》');
+      stopScoreDemo(true); stopFollow(true);
+      GS.scoreIdx = bi;
+      setScoreImportOpen(false);
+      setSubPage('score');
+      renderScore();
+      GS.onlineSearch.loadedKey = item.key;
+      GS.onlineSearch.playable = { idx: bi, key: item.key, title: SCORES[bi].title, meta: '内置古曲谱 · ' + SCORES[bi].timeline.filter(function (n) { return n.midi != null; }).length + ' 音 · ' + SCORES[bi].tempo + ' BPM', sourceId: 'builtin://' + item.id };
+      updateSearchNowBar();
+      return SCORES[bi];
+    }
+    var def = null;
+    for (var j = 0; j < SEARCHABLE_SCORES.length; j++) if (SEARCHABLE_SCORES[j].id === item.id) { def = SEARCHABLE_SCORES[j]; break; }
+    if (!def) throw new Error('未找到内置热谱《' + item.title + '》');
+    var notes = def.notes.map(function (n) { return n.slice(); });
+    var sc = {
+      id: 'net-local-' + def.id + '-' + Date.now().toString(36), title: def.title, sub: def.sub,
+      key: def.key, root: def.root, tempo: def.tempo, timbre: def.timbre, notes: notes,
+      imported: true, origin: 'local', sourceUrl: 'local://' + def.id, sourceTitle: def.title,
+    };
+    prepScore(sc);
+    addOnlineScore(sc, item.key, item);
     return sc;
   }
   // ---- MIDI → 简谱 自动转换 ----
@@ -2794,46 +3073,103 @@
     found.sort(function (a, b) { return b.pri - a.pri; });
     return found.slice(0, 5).map(function (x) { return x.u; });
   }
+  async function findPlayableForTitle(title) {
+    var q = String(title || '').trim();
+    if (!q) return null;
+    var local = localScoreSearch(q);
+    if (local.length) return local[0];
+    var res = await Promise.all([
+      withTimeout(jpSpaceSearch(q), 8500, []),
+      withTimeout(bitMidiSearch(q), 7500, []),
+    ]);
+    var jp = res[0] || []; var mid = res[1] || [];
+    return jp[0] || mid[0] || null;
+  }
   async function loadWebResult(item) {
     var html = await sheetFetchText(item.url);
     var imgs = extractScoreImageUrls(html, item.url);
     if (!imgs.length) throw new Error('未在该网页找到曲谱图片');
+    var st = GS.onlineSearch;
+    function showViewer(dataUrl, imageUrl) {
+      var viewer = { key: item.key, title: item.title, source: item.source + ' · ' + (item.site || ''), dataUrl: dataUrl, url: item.url, imageUrl: imageUrl };
+      st.viewer = viewer;
+      st.loadedKey = item.key;
+      st.playableAlt = null;
+      findPlayableForTitle(st.query || item.title).then(function (alt) {
+        if (!alt || st.viewer !== viewer) return;
+        st.playableAlt = alt;
+        if (!st.results.some(function (r) { return r.key === alt.key; })) st.results.unshift(alt);
+        renderOnlineSearch();
+        var av = $('#gs-osearch-viewer', GS.root);
+        if (av && !av.hidden) { var st2 = $('#gs-osearch-status', GS.root); if (st2) st2.textContent = '已载入在线曲谱图《' + item.title + '》，并找到同名可演奏谱《' + alt.title + '》，点「▶ 演奏同名谱」即可按谱演奏'; }
+      }).catch(function () {});
+    }
     var lastErr = null;
     for (var i = 0; i < Math.min(imgs.length, 3); i++) {
       try {
         var dataUrl = await sheetFetchDataUrl(imgs[i]);
-        GS.onlineSearch.viewer = { title: item.title, source: item.source + ' · ' + (item.site || ''), dataUrl: dataUrl, url: item.url, imageUrl: imgs[i] };
-        GS.onlineSearch.loadedKey = item.key;
+        showViewer(dataUrl, imgs[i]);
         return true;
       } catch (err) { lastErr = err; }
     }
     // 图片跨域失败时，尝试直接作为图片地址显示（可能受防盗链限制）
-    GS.onlineSearch.viewer = { title: item.title, source: item.source + ' · ' + (item.site || ''), dataUrl: imgs[0], url: item.url, imageUrl: imgs[0] };
-    GS.onlineSearch.loadedKey = item.key;
+    showViewer(imgs[0], imgs[0]);
     return true;
   }
-  async function loadOnlineResult(item, auto) {
+  function playSearchableScore() {
+    var p = GS.onlineSearch && GS.onlineSearch.playable;
+    if (!p) { toast('请先搜索并载入可演奏乐谱'); return false; }
+    if (GS.follow.active) stopFollow(true);
+    if (GS.scoreIdx !== p.idx) { GS.scoreIdx = p.idx; renderScore(); }
+    setSubPage('score');
+    stopScoreDemo(true);
+    playScoreDemo();
+    updateSearchNowBar();
+    return true;
+  }
+  async function loadOnlineResult(item, auto, opts) {
     if (!item) return;
+    opts = opts || {};
     var st = GS.onlineSearch;
     st.busy = true; st.status = '正在载入 ' + item.source + '《' + item.title + '》…'; st.error = '';
+    st.playableAlt = null;
     renderOnlineSearch();
+    var loadedPlayable = false;
     try {
-      if (item.kind === 'jianpu') {
+      if (item.kind === 'local' || item.kind === 'builtin') {
+        var sc0 = loadLocalScoreItem(item);
+        var srcLabel = item.kind === 'builtin' ? '内置古曲谱' : '内置热谱';
+        st.status = '已载入' + srcLabel + '《' + sc0.title + '》（' + sc0.timeline.filter(function (n) { return n.midi != null; }).length + ' 音）· 正在按搜索的乐谱演奏';
+        loadedPlayable = true;
+        toast('已按搜索的乐谱演奏《' + sc0.title + '》，可在钢琴页跟谱跟弹');
+      } else if (item.kind === 'jianpu') {
         var sc = await loadJpSpaceItem(item);
         addOnlineScore(sc, item.key, item);
-        st.status = '已载入《' + sc.title + '》（' + sc.notes.length + ' 音）· 来源：简谱空间 · 示例与跟谱可直接使用';
-        toast('在线搜谱：已载入《' + sc.title + '》，点「示范演奏」即可试听');
+        st.status = '已载入《' + sc.title + '》（' + sc.notes.length + ' 音）· 来源：简谱空间 · 正在按搜索的乐谱演奏';
+        loadedPlayable = true;
+        toast('已按搜索的乐谱演奏《' + sc.title + '》，可在钢琴页跟谱跟弹');
       } else if (item.kind === 'midi') {
         var sc2 = await loadMidiItem(item);
         addOnlineScore(sc2, item.key, item);
-        st.status = '已由 MIDI 自动转成简谱《' + sc2.title + '》（' + sc2.notes.length + ' 音 · ' + sc2.tempo + ' BPM）· 来源：BitMidi';
-        toast('在线 MIDI 已自动转为简谱《' + sc2.title + '》');
+        st.status = '已由 MIDI 自动转成简谱《' + sc2.title + '》（' + sc2.notes.length + ' 音 · ' + sc2.tempo + ' BPM）· 来源：BitMidi · 正在按搜索的乐谱演奏';
+        loadedPlayable = true;
+        toast('在线 MIDI 已转为简谱《' + sc2.title + '》，正在按搜索的乐谱演奏');
       } else if (item.kind === 'web') {
         await loadWebResult(item);
-        st.status = '已载入在线曲谱图《' + item.title + '》· 可在下方预览，或点「打开原网页」查看高清谱';
+        st.status = '已载入在线曲谱图《' + item.title + '》· 可在下方预览，或点「打开原网页」查看高清谱；若找到同名数字谱会显示「▶ 演奏同名谱」';
         toast('已载入在线曲谱图：' + item.title);
       }
       st.autoLoaded = Boolean(auto);
+      st.busy = false;
+      renderOnlineSearch();
+      if (loadedPlayable) {
+        if (opts.follow) startFollow();
+        else if (opts.autoPlay) {
+          playSearchableScore();
+          setTimeout(function () { if (GS.onlineSearch.playable && GS.demo.playing) updateSearchNowBar(); }, 120);
+        }
+      }
+      return;
     } catch (err) {
       st.error = (err && err.message) || '载入失败';
       st.status = '载入《' + item.title + '》失败：' + st.error;
@@ -2860,6 +3196,7 @@
     updateFollowUI();
     var btn = GS.root && $('#gs-follow-btn', GS.root);
     if (btn) { btn.textContent = '■ 退出跟谱'; btn.classList.add('on'); }
+    if (typeof updateSearchNowBar === 'function') updateSearchNowBar();
     toast('跟谱演奏开始：按高亮琴键依次弹出乐谱');
   }
   function stopFollow(silent) {
@@ -2873,6 +3210,7 @@
       var btn = $('#gs-follow-btn', GS.root);
       if (btn) { btn.textContent = '🎯 按乐谱演奏'; btn.classList.remove('on'); }
     }
+    if (typeof updateSearchNowBar === 'function') updateSearchNowBar();
     if (!silent) toast('已退出跟谱演奏');
   }
   function ensureKeyVisibleMidi(midi) {
@@ -3190,7 +3528,7 @@
           '<div class="gs-osearch" id="gs-osearch">' +
             '<div class="gs-osearch-bar">' +
               '<span class="gs-osearch-ico">🌐</span>' +
-              '<input id="gs-osearch-input" type="text" autocomplete="off" spellcheck="false" placeholder="在线自动搜谱：输入歌名/曲名，如 青花瓷、茉莉花、天空之城">' +
+              '<input id="gs-osearch-input" type="text" autocomplete="off" spellcheck="false" placeholder="在线自动搜谱并演奏：输入歌名/曲名，如 青花瓷、小星星、孤勇者">' +
               '<button class="btn btn-accent btn-sm" type="button" data-gs="osearch" id="gs-osearch-btn">自动搜谱</button>' +
               '<button class="btn btn-sm" type="button" data-gs="osearch-clear">清空</button>' +
             '</div>' +
@@ -3198,6 +3536,7 @@
               ['青花瓷', '茉莉花', '小星星', '孤勇者', '稻香', '童年', '月亮代表我的心', '天空之城'].map(function (q) { return '<button type="button" class="gs-osearch-chip" data-gs="osearch-hot" data-q="' + q + '">' + q + '</button>'; }).join('') +
             '</div>' +
             '<div class="gs-osearch-status" id="gs-osearch-status" hidden></div>' +
+            '<div class="gs-osearch-now" id="gs-osearch-now" hidden></div>' +
             '<div class="gs-osearch-results" id="gs-osearch-results" hidden></div>' +
             '<div class="gs-osearch-viewer" id="gs-osearch-viewer" hidden></div>' +
           '</div>' +
@@ -3215,7 +3554,7 @@
               '<span class="gs-import-tip">写法：1–7 为音符，0 休止，- 延长一拍，_ 半拍，. 附点，\' 高八度（如 1\'），, 低八度（如 6,），| 为小节线；可用 标题:/调:/速度:/音色: 行设置元信息。</span>' +
             '</div>' +
           '</div>' +
-          '<p class="gs-score-tip">简谱：1–7 为宫商角徵羽五声；数字上方圆点为高八度、下方为低八度；横线延长一拍，下划线为半拍。点「示范演奏」聆听并逐音高亮；点「按乐谱演奏」切到钢琴，跟着高亮琴键逐个弹对即可完成全曲。</p>' +
+          '<p class="gs-score-tip">简谱：1–7 为宫商角徵羽五声；数字上方圆点为高八度、下方为低八度；横线延长一拍，下划线为半拍。点「示范演奏」聆听并逐音高亮；点「按乐谱演奏」切到钢琴，跟着高亮琴键逐个弹对即可完成全曲。在线搜谱后会自动按搜到的乐谱演奏，也可在「按搜索谱演奏」条中一键跟谱跟弹。</p>' +
         '</section>' +
         '</div>' +
       '</div>';
@@ -3267,12 +3606,42 @@
       }
       if (act === 'osearch-clear') {
         var oc = $('#gs-osearch-input', root); if (oc) oc.value = '';
-        GS.onlineSearch = { busy: false, query: '', results: [], status: '', error: '', loadedKey: '', viewer: null, autoLoaded: false };
+        stopScoreDemo(true); stopFollow(true);
+        GS.onlineSearch = { busy: false, query: '', results: [], status: '', error: '', loadedKey: '', viewer: null, autoLoaded: false, playable: null, playableAlt: null };
         renderOnlineSearch(); return;
       }
-      if (act === 'osearch-pick') { var hit = GS.onlineSearch.results.filter(function (r) { return r.key === t.dataset.key; })[0]; if (hit) loadOnlineResult(hit); return; }
+      if (act === 'osearch-pick') {
+        var hit = GS.onlineSearch.results.filter(function (r) { return r.key === t.dataset.key; })[0];
+        if (hit) loadOnlineResult(hit, false, { autoPlay: hit.kind !== 'web' });
+        return;
+      }
+      if (act === 'osearch-play') {
+        var hp = GS.onlineSearch.results.filter(function (r) { return r.key === t.dataset.key; })[0];
+        if (hp) loadOnlineResult(hp, false, { autoPlay: true });
+        return;
+      }
+      if (act === 'osearch-play-alt') {
+        var ha = GS.onlineSearch.playableAlt;
+        if (ha) loadOnlineResult(ha, false, { autoPlay: true });
+        return;
+      }
+      if (act === 'osearch-now-play') {
+        var nowP = GS.onlineSearch.playable;
+        if (!nowP) { toast('请先搜索并载入可演奏乐谱'); return; }
+        if (GS.demo.playing && GS.scoreIdx === nowP.idx) stopScoreDemo();
+        else playSearchableScore();
+        return;
+      }
+      if (act === 'osearch-now-follow') {
+        var nowF = GS.onlineSearch.playable;
+        if (!nowF) { toast('请先搜索并载入可演奏乐谱'); return; }
+        if (GS.follow.active && GS.follow.sc && GS.follow.sc.title === nowF.title) { stopFollow(); return; }
+        if (GS.scoreIdx !== nowF.idx) { GS.scoreIdx = nowF.idx; renderScore(); }
+        startFollow();
+        return;
+      }
       if (act === 'osearch-open-url') { if (api && typeof api.openExternal === 'function') api.openExternal(t.dataset.url || ''); else window.open(t.dataset.url || '', '_blank', 'noopener'); return; }
-      if (act === 'osearch-close-viewer') { GS.onlineSearch.viewer = null; renderOnlineSearch(); return; }
+      if (act === 'osearch-close-viewer') { GS.onlineSearch.viewer = null; GS.onlineSearch.playableAlt = null; renderOnlineSearch(); return; }
       if (act === 'osearch-web') {
         var wq = GS.onlineSearch.query || '';
         var wurl = 'https://www.bing.com/search?q=' + encodeURIComponent(wq + ' 简谱');

@@ -60,10 +60,10 @@ test('曦月殿已开放：入口直通《中国古代模拟器》，可进入�
   assert.match(app, /layer\.classList\.remove\('open'\)/);
 });
 
-test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.0', () => {
+test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.1', () => {
   assert.match(html, /connect-src 'self' https: http: ws: wss: xiyue:/);
   assert.match(html, /media-src 'self' blob: https: http:\/\/127\.0\.0\.1:\* moyunmusic: xiyue:/);
-  assert.equal(pkg.version, '1.8.0');
+  assert.equal(pkg.version, '1.8.1');
 });
 
 test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐谱、录音与左上角小音碟', () => {
@@ -116,8 +116,8 @@ test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐�
   assert.match(css, /\.gs-float-disc/);
   assert.match(css, /\.wait-title/);
   // 版本
-  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=32/);
-  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '27'/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=33/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '28'/);
 });
 
 test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资源相同', () => {
@@ -480,7 +480,7 @@ test('游戏音频 v2：五首国风配乐、音量与曲目面板、战事音�
   assert.match(gs, /data-gs="osearch"/);
   assert.match(gs, /function doOnlineSearch\(query\)/);
   assert.match(gs, /function renderOnlineSearch\(\)/);
-  assert.match(gs, /async function loadOnlineResult\(item, auto\)/);
+  assert.match(gs, /async function loadOnlineResult\(item, auto, opts\)/);
   assert.match(gs, /async function jpSpaceSearch\(query\)/);
   assert.match(gs, /async function bitMidiSearch\(query\)/);
   assert.match(gs, /async function bingSheetSearch\(query\)/);
@@ -1189,4 +1189,49 @@ test('2027-01 安史之乱分支：合理历史事件链按序触发、可玩安
   assert.match(game, /登 基 称 帝/);
   assert.match(game, /\{ text: '登基称帝，昭告天下', check: \(S\) => !!\(S\.emperor && S\.emperor\.active\)/);
   assert.match(game, /scProclaimReq, scProclaimEmperor, scScenarioEventTick, scAnshiOwner/);
+});
+
+test('1.8.1 高山流水：按搜索的乐谱演奏——搜到即奏、内置热歌谱库、同名谱回退与跟谱跟弹', () => {
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  // 一、内置可演奏热谱库：热门搜索词无网也能按谱演奏
+  assert.match(gs, /var SEARCHABLE_SCORES = \[/);
+  for (const title of ['青花瓷', '小星星', '孤勇者', '稻香', '童年', '月亮代表我的心', '天空之城', '欢乐颂', '送别']) {
+    assert.ok(gs.includes("title: '" + title + "'"), '缺少内置热谱：' + title);
+  }
+  assert.match(gs, /function localScoreSearch\(query\)/);
+  assert.match(gs, /source: '内置热谱'/);
+  assert.match(gs, /function loadLocalScoreItem\(item\)/);
+  // 二、搜谱即奏：内置命中立即载入并示范演奏，在线结果后台补入
+  assert.match(gs, /已命中内置热谱《' \+ local\[0\]\.title \+ '》，正在按搜索的乐谱演奏/);
+  assert.match(gs, /loadOnlineResult\(local\[0\], true, \{ autoPlay: true \}\)/);
+  assert.match(gs, /runOnlineSearch\(query\)\.then\(function \(got\)/);
+  assert.match(gs, /function playSearchableScore\(\)/);
+  assert.match(gs, /if \(opts\.follow\) startFollow\(\);/);
+  assert.match(gs, /playSearchableScore\(\);/);
+  assert.match(gs, /if \(opts\.autoPlay\) \{/);
+  // 三、搜索面板「按搜索谱演奏」条：直接演奏 / 跟谱跟弹
+  assert.match(gs, /id="gs-osearch-now"/);
+  assert.match(gs, /function updateSearchNowBar\(\)/);
+  assert.match(gs, /data-gs="osearch-now-play"/);
+  assert.match(gs, /data-gs="osearch-now-follow"/);
+  assert.match(gs, /按搜索谱演奏/);
+  assert.match(gs, /data-gs="osearch-play"/);
+  assert.match(css, /\.gs-osearch-now \{/);
+  assert.match(css, /\.gs-osearch-now-btn\.is-primary \{/);
+  assert.match(css, /\.gs-osearch-play \{/);
+  // 四、网页曲谱图 → 自动寻找同名可演奏谱（以搜索词为准，避免误匹配）
+  assert.match(gs, /async function findPlayableForTitle\(title\)/);
+  assert.match(gs, /data-gs="osearch-play-alt"/);
+  assert.match(gs, /st\.playableAlt/);
+  assert.match(gs, /findPlayableForTitle\(st\.query \|\| item\.title\)/);
+  // 五、简谱空间载入重试、多语言路径回退与本地缓存
+  assert.match(gs, /async function fetchJpSpaceSongHtml\(id\)/);
+  assert.match(gs, /'https:\/\/jianpu\.space\/en\/songList\/' \+ id/);
+  assert.match(gs, /moyun\.gs\.jpSong\./);
+  assert.match(gs, /id=\["'\]jianpuOut\["'\]/);
+  // 六、正式服隐藏体验服标识 + 版本号
+  assert.match(css, /\.trial-chip\[hidden\] \{ display: none !important; \}/);
+  assert.equal(pkg.version, '1.8.1');
 });

@@ -37,7 +37,7 @@ target.build_configurations.each do |config|
   bs['INFOPLIST_FILE'] = "#{APP_DIR}/Info.plist"
   bs['GENERATE_INFOPLIST_FILE'] = 'NO'
   bs['MARKETING_VERSION'] = File.read(File.join(ROOT, 'package.json'))[/"version"\s*:\s*"([^"]+)"/, 1]
-  bs['CURRENT_PROJECT_VERSION'] = '27'
+  bs['CURRENT_PROJECT_VERSION'] = '28'
   bs['SWIFT_VERSION'] = '5.0'
   bs['IPHONEOS_DEPLOYMENT_TARGET'] = '14.0'
   bs['TARGETED_DEVICE_FAMILY'] = '1,2'

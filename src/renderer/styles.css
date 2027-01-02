@@ -2911,6 +2911,19 @@ html[data-motion='off'] #ink-dust { display: none; }
 .gs-osearch-main b { font-size: 12.8px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gs-osearch-main em { font-style: normal; font-size: 10.5px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gs-osearch-kind { flex: none; font-size: 10.5px; color: var(--ink-4); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.gs-osearch-now { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 7px 10px; border: 1px solid rgba(166, 50, 38, 0.28); border-radius: 10px; background: linear-gradient(90deg, rgba(166, 50, 38, 0.10), rgba(176, 138, 62, 0.08)); font-size: 12px; color: var(--ink-2); }
+.gs-osearch-now[hidden] { display: none !important; }
+.gs-osearch-now-tag { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #fff8ee; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
+.gs-osearch-now b { color: var(--ink); font-size: 12.8px; }
+.gs-osearch-now em { font-style: normal; color: var(--ink-4); font-size: 10.8px; }
+.gs-osearch-now-actions { margin-left: auto; display: inline-flex; gap: 6px; }
+.gs-osearch-now-btn { height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: #fffdf8; color: var(--ink-2); font-family: var(--font-body); font-size: 11.5px; cursor: pointer; }
+.gs-osearch-now-btn:hover { border-color: var(--accent); color: var(--accent); }
+.gs-osearch-now-btn.is-primary { background: var(--accent); border-color: var(--accent); color: #fff8ee; }
+.gs-osearch-now-btn.is-primary:hover { color: #fff8ee; filter: brightness(1.05); }
+.gs-osearch-play { flex: none; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-family: var(--font-body); font-size: 11px; font-weight: 700; cursor: pointer; }
+.gs-osearch-play:hover { background: var(--accent); color: #fff8ee; }
+.gs-mini-accent { border-color: var(--accent) !important; background: var(--accent) !important; color: #fff8ee !important; }
 .gs-osearch-viewer { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf8; overflow: hidden; }
 .gs-osearch-viewer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .gs-osearch-viewer-head b { color: var(--ink); }
@@ -3322,6 +3335,7 @@ body.gs-nowbar-on .main { padding-bottom: 96px; }
   background: rgba(166, 50, 38, 0.12); color: var(--accent); font-size: 11px; line-height: 1;
   letter-spacing: 0.05em; border: 1px solid rgba(166, 50, 38, 0.28); vertical-align: middle; white-space: nowrap;
 }
+.trial-chip[hidden] { display: none !important; }
 .xy-open-hero .wait-title { font-size: clamp(58px, 9vw, 104px); }
 .xy-open-actions { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 24px auto 18px; }
 .xy-open-btn {

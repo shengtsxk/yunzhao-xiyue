@@ -1,17 +1,17 @@
 {
-  "version": "1.8.0",
-  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.0.zip",
+  "version": "1.8.1",
+  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.1.zip",
   "zipFallbackUrls": [
-    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.0.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.0.zip",
-    "https://aka.doubaocdn.com/s/wyFTQYbnIu"
+    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.1.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.1.zip",
+    "https://aka.doubaocdn.com/s/0Jod8mkMsM"
   ],
-  "sha256": "523ab61019e07cf080c9e61f76dc4ddc557331e2ab768341d96275c3fde7620a",
-  "size": 14916523,
+  "sha256": "3abfc8984cb18083ddc8a0d120e1a437cd9d21b4261e8a41e4b11435a27d9296",
+  "size": 14925325,
   "minVersion": "1.3.0",
-  "publishedAt": "2027-01-02T11:40:34.702Z",
+  "publishedAt": "2027-01-02T12:03:35.690Z",
   "notes": [
-    "正式服 1.8.0：新增唐·安史之乱分支剧本、七回顺序历史事件、可玩安西都护府与称帝系统；含汉末三国、国家六部折叠、官员派别抄家寿命、对战演出、三路设围前后夹击、城市设伏、都护府与武将等全部更新",
-    "正式服恢复自动检查更新与热更新，移除体验服标记"
+    "正式服 1.8.1：高山流水新增「按搜索的乐谱演奏」——搜谱即自动按谱示范演奏；新增内置热歌可演奏谱库（青花瓷/小星星/孤勇者/稻香/童年/月亮代表我的心/天空之城等）；搜索结果直接点「▶ 演奏」，支持「按此谱跟弹」；网页曲谱图自动查找同名可演奏谱；简谱空间增加重试与本地缓存",
+    "修复正式服仍显示体验服标识的问题"
   ]
 }
