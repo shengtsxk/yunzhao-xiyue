@@ -60,10 +60,10 @@ test('曦月殿已开放：入口直通《中国古代模拟器》，可进入�
   assert.match(app, /layer\.classList\.remove\('open'\)/);
 });
 
-test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.4', () => {
+test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.5', () => {
   assert.match(html, /connect-src 'self' https: http: ws: wss: xiyue:/);
   assert.match(html, /media-src 'self' blob: https: http:\/\/127\.0\.0\.1:\* moyunmusic: xiyue:/);
-  assert.equal(pkg.version, '1.8.4');
+  assert.equal(pkg.version, '1.8.5');
 });
 
 test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐谱、录音与左上角小音碟', () => {
@@ -116,8 +116,8 @@ test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐�
   assert.match(css, /\.gs-float-disc/);
   assert.match(css, /\.wait-title/);
   // 版本
-  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=36/);
-  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '31'/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=37/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '32'/);
 });
 
 test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资源相同', () => {
@@ -1235,7 +1235,7 @@ test('1.8.1 高山流水：按搜索的乐谱演奏——搜到即奏、内置�
   assert.match(gs, /id=\["'\]jianpuOut\["'\]/);
   // 六、正式服隐藏体验服标识 + 版本号
   assert.match(css, /\.trial-chip\[hidden\] \{ display: none !important; \}/);
-  assert.equal(pkg.version, '1.8.4');
+  assert.equal(pkg.version, '1.8.5');
 });
 
 test('1.8.2：都城补全、偷袭胜率、精兵/容兵/补给站、百官腐败异心与奸臣、谣言、废除调兵改他城合攻、安史长安失陷、威望腐败战力、诸葛亮五年之约、黄金量级与科举', () => {
@@ -1369,7 +1369,7 @@ test('1.8.3 高山流水：可演奏谱库扩充到 50 首、任意网页结果�
   assert.match(gs, /function staleLoad\(\) \{ return GS\.onlineSearch !== st/);
   assert.match(gs, /if \(staleLoad\(\)\) return;/);
   assert.match(gs, /if \(GS\.imported\.length > 60\) GS\.imported = GS\.imported\.slice\(-60\);/);
-  assert.equal(pkg.version, '1.8.4');
+  assert.equal(pkg.version, '1.8.5');
 });
 
 test('1.8.4 曦月殿加载界面：白玉京白发剑客主视觉（已去水印调色）、Ken Burns 推镜、墨青渐层与冰蓝流金进度条', () => {
@@ -1390,5 +1390,61 @@ test('1.8.4 曦月殿加载界面：白玉京白发剑客主视觉（已去水�
   assert.match(game, /txt\(ctx, '中 国 古 代 模 拟 器', bx, H - 140, \{ size: 48, weight: 700, color: '#fff9ee' \}\);/);
   assert.match(game, /grd\.addColorStop\(0, '#6fb7e8'\); grd\.addColorStop\(0\.55, '#b9a45c'\); grd\.addColorStop\(1, '#f5dd9f'\);/);
   assert.match(game, /冰蓝→流金渐变 \+ 星芒游标/);
-  assert.equal(pkg.version, '1.8.4');
+  assert.equal(pkg.version, '1.8.5');
+});
+
+test('1.8.5 启动器中英文模组搜索：中文名/分类自动翻译为英文检索词、英文查询补中文名、结果同屏展示中文常用名', () => {
+  const modI18n = require(path.join(root, 'src/renderer/mod-search-i18n.js'));
+  const resCore = fs.readFileSync(path.join(root, 'src/main/core/resources.js'), 'utf8');
+  const bridge = fs.readFileSync(path.join(root, 'src/renderer/bridge.js'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
+  const htmlNow = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+  const pkgNow = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  // 一、中文名 → 英文检索词
+  const cases = [
+    ['钠', 'Sodium'], ['我的世界 钠 模组', 'Sodium'], ['钠附加', 'Sodium Extra'],
+    ['机械动力', 'Create'], ['机械动力模组推荐', 'Create'], ['机械动力 蒸汽铁路', "Create: Steam 'n' Rails"],
+    ['农夫乐事', "Farmer's Delight"], ['暮色森林模组', 'Twilight Forest'], ['物品管理器', 'Just Enough Items'],
+    ['小地图', "Xaero's Minimap"], ['互补光影', 'Complementary Shaders'], ['光影', 'shader'],
+    ['优化', 'optimization'], ['机械动力 addon', 'Create addon'], ['不存在的模组xyz', '不存在的模组xyz'],
+  ];
+  for (const [q, want] of cases) {
+    const plan = modI18n.plan(q);
+    assert.equal(plan.effectiveQuery, want, `${q} 应映射为 ${want}，实际 ${plan.effectiveQuery}`);
+  }
+  assert.match(modI18n.plan('钠').note, /钠 → Sodium/);
+  assert.match(modI18n.plan('机械动力').note, /机械动力 → Create/);
+  // 二、英文查询保留原词并补中文名；填充词 mod / minecraft 清理；整名 All the Mods 不误删
+  const en = modI18n.plan('Sodium mod');
+  assert.equal(en.effectiveQuery, 'Sodium');
+  assert.match(en.note, /钠/);
+  assert.equal(modI18n.plan('all the mods').effectiveQuery, 'all the mods');
+  assert.equal(modI18n.plan('minecraft create').effectiveQuery, 'create');
+  // 三、结果中文常用名
+  assert.equal(modI18n.localizeProject({ title: 'Sodium', slug: 'sodium' }).zhName, '钠');
+  assert.equal(modI18n.localizeProject({ title: 'Create: Steam \'n\' Rails', slug: 'create-steam-n-rails' }).zhName, '机械动力蒸汽铁路');
+  assert.equal(modI18n.localizeProject({ title: 'Sodium Extra', slug: 'sodium-extra' }).zhName, '钠附加');
+  // 四、桌面主进程 + 移动端 bridge 共用词表并回传 searchInfo
+  assert.match(resCore, /require\('\.\.\/\.\.\/renderer\/mod-search-i18n\.js'\)/);
+  assert.match(resCore, /const plan = modSearchI18n\.plan\(q\);/);
+  assert.match(resCore, /params\.set\('query', effectiveQuery\);/);
+  assert.match(resCore, /const searchInfo = \{/);
+  assert.match(resCore, /effectiveQuery,/);
+  assert.match(resCore, /titleZh: ''/);
+  assert.match(resCore, /localizeProject\(\{ title: hit\.title, slug: hit\.slug \}\)/);
+  assert.match(bridge, /window\.ModSearchI18n/);
+  assert.match(bridge, /function resPlanQuery\(q\)/);
+  assert.match(bridge, /function resAnnotateHitI18n\(hit\)/);
+  assert.match(bridge, /query: effectiveQuery, facets:/);
+  assert.match(bridge, /return \{ kind, query: q, effectiveQuery, searchInfo,/);
+  // 五、页面脚本、UI 中文名徽标、翻译说明与中英文占位提示
+  assert.match(htmlNow, /<script src="mod-search-i18n\.js"><\/script>\s*<script src="bridge\.js"><\/script>/);
+  assert.match(js, /<span class="res-zh" title="中文常用名">\$\{esc\(hit\.titleZh\)\}<\/span>/);
+  assert.match(js, /<span class="res-i18n-note">\$\{esc\(si\.note\)\}<\/span>/);
+  assert.match(js, /搜索模组（中英文均可：钠 \/ sodium、机械动力 \/ create、暮色森林 \/ twilight forest）/);
+  assert.match(js, /支持中文或英文关键词/);
+  assert.match(css, /\.res-zh \{/);
+  assert.match(css, /\.res-i18n-note \{/);
+  assert.equal(pkgNow.version, '1.8.5');
 });

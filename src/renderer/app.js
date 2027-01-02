@@ -1751,6 +1751,7 @@
       <div class="res-main">
         <div class="res-title-row">
           <span class="res-title">${esc(hit.title)}</span>
+          ${hit.titleZh ? `<span class="res-zh" title="中文常用名">${esc(hit.titleZh)}</span>` : ''}
           ${badges.join('')}
         </div>
         <div class="res-meta">
@@ -1785,14 +1786,19 @@
     const total = Number(data.totalHits) || 0;
     const hits = data.hits || [];
     if (!hits.length) {
-      return `<div class="empty"><div class="empty-art">${icon('search')}</div><div class="empty-title">没有找到匹配的${esc(meta.label)}</div><div class="empty-desc">试试英文关键词（如 sodium、iris、faithfulness），或切换游戏版本${r.kind === 'mods' ? ' / 加载器' : ''}；模组必须与启动时使用的加载器一致。</div><button class="btn btn-accent" data-action="res-retry">${icon('refresh')}重新检索</button></div>`;
+      const siEmpty = data.searchInfo || {};
+      const noteEmpty = siEmpty.note ? `<div class="res-i18n-note" style="margin:6px auto 0">${esc(siEmpty.note)}</div>` : '';
+      return `<div class="empty"><div class="empty-art">${icon('search')}</div><div class="empty-title">没有找到匹配的${esc(meta.label)}</div><div class="empty-desc">支持中文或英文关键词：${r.kind === 'mods' ? '如 钠 / sodium、机械动力 / create、暮色森林 / twilight forest、物品管理器 / jei' : r.kind === 'shaderpacks' ? '如 互补光影 / complementary、BSL / bsl、光子光影 / photon' : '如 生动动画 / fresh animations、忠实 / faithful、更好树叶 / better leaves'}；也可以切换游戏版本${r.kind === 'mods' ? ' / 加载器' : ''}${siEmpty.effectiveQuery && siEmpty.effectiveQuery !== siEmpty.input ? `；本次实际检索词「${esc(siEmpty.effectiveQuery)}」` : ''}。</div>${noteEmpty}<button class="btn btn-accent" data-action="res-retry">${icon('refresh')}重新检索</button></div>`;
     }
     const start = data.offset + 1;
     const end = Math.min(total, data.offset + hits.length);
     const loaderInfo = r.kind === 'mods' && r.loader ? ` · ${RES_LOADER_LABELS[r.loader] || r.loader}` : '';
+    const si = data.searchInfo || {};
+    const i18nNote = si.note ? `<span class="res-i18n-note">${esc(si.note)}</span>` : '';
+    const effNote = si.effectiveQuery && si.input && si.effectiveQuery.toLowerCase() !== si.input.toLowerCase() ? `<span class="res-i18n-note">实际检索：${esc(si.effectiveQuery)}</span>` : '';
     return `
       <div class="res-results-head">
-        <div><b class="num">${total}</b> 条结果 · 第 ${start}–${end} 条 <span class="faint">· ${esc(meta.label)}${r.gameVersion ? ` · Minecraft ${esc(r.gameVersion)}` : ''}${esc(loaderInfo)}</span>${r.loading ? '<span class="faint"> · 正在刷新…</span>' : ''}</div>
+        <div><b class="num">${total}</b> 条结果 · 第 ${start}–${end} 条 <span class="faint">· ${esc(meta.label)}${r.gameVersion ? ` · Minecraft ${esc(r.gameVersion)}` : ''}${esc(loaderInfo)}</span>${r.loading ? '<span class="faint"> · 正在刷新…</span>' : ''}<div class="res-i18n-row">${i18nNote}${effNote}</div></div>
         ${resPagerHtml(data)}
       </div>
       <div class="res-list${r.loading ? ' is-loading' : ''}">${hits.map((h) => resCardHtml(h)).join('')}</div>
@@ -1806,10 +1812,10 @@
     const v = selectedVersion();
     const vLoader = v ? (v.loader || '原版') : '';
     const placeholder = kind === 'mods'
-      ? '搜索模组（英文名更准，如 sodium、iris、lithium）'
+      ? '搜索模组（中英文均可：钠 / sodium、机械动力 / create、暮色森林 / twilight forest）'
       : kind === 'resourcepacks'
-        ? '搜索资源包（如 Fresh Animations、Faithful）'
-        : '搜索光影包（如 Complementary、BSL、Sildur）';
+        ? '搜索资源包（中英文均可：生动动画 / Fresh Animations、忠实 / Faithful）'
+        : '搜索光影包（中英文均可：互补光影 / Complementary、BSL、光子光影 / Photon）';
     const gvOptions = resourceGameVersionOptions().map((g) => `<option value="${esc(g)}"></option>`).join('');
     const loaderControl = kind === 'mods' ? `
       <label class="res-filter">

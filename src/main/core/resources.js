@@ -13,6 +13,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { ensureDir, exists, fetchJson, downloadFile, sha1File, randomId, formatBytes } = require('./util');
 const contentCore = require('./content');
+const modSearchI18n = require('../../renderer/mod-search-i18n.js');
 
 const KIND_CONFIG = {
   mods: { projectType: 'mod', exts: ['.jar'], dir: 'mods', label: '模组' },
@@ -139,7 +140,18 @@ function normalizeHit(hit) {
     latestVersion: String(hit.latest_version || ''),
     dateModified: hit.date_modified || null,
     projectType: String(hit.project_type || ''),
+    titleZh: '',
   };
+}
+
+// 为英文项目标题补全常见中文名（Sodium → 钠、Create → 机械动力 等）
+function annotateHitI18n(hit) {
+  try {
+    if (!hit || !hit.title || modSearchI18n.hasZh(hit.title)) return hit;
+    const loc = modSearchI18n.localizeProject({ title: hit.title, slug: hit.slug });
+    if (loc && loc.zhName) hit.titleZh = loc.zhName;
+  } catch (_) { /* 词表异常不影响检索 */ }
+  return hit;
 }
 
 async function searchResources({ kind, query, gameVersion, loader, index, offset, limit, apiBase } = {}) {
@@ -150,17 +162,30 @@ async function searchResources({ kind, query, gameVersion, loader, index, offset
   const lim = Math.max(1, Math.min(MAX_LIMIT, Number(limit) || 12));
   const off = Math.max(0, Math.min(2000, Math.floor(Number(offset) || 0)));
   const q = String(query == null ? '' : query).trim().slice(0, 100);
+  // 中英文双语检索：中文模组名/分类词自动映射为 Modrinth 可检索的英文关键词（如 钠→Sodium、机械动力→Create），英文查询保持原样
+  const plan = modSearchI18n.plan(q);
+  const effectiveQuery = String(plan.effectiveQuery || q).trim().slice(0, 100);
   const params = new URLSearchParams();
-  params.set('query', q);
+  params.set('query', effectiveQuery);
   params.set('facets', buildFacets(kind, gv, ld));
   params.set('index', sort);
   params.set('limit', String(lim));
   params.set('offset', String(off));
   const data = await modrinthGet(`/search?${params.toString()}`, apiBase);
-  const hits = (Array.isArray(data && data.hits) ? data.hits : []).map(normalizeHit);
+  const hits = (Array.isArray(data && data.hits) ? data.hits : []).map(normalizeHit).map(annotateHitI18n);
+  const searchInfo = {
+    input: q,
+    effectiveQuery,
+    language: plan.language || 'en',
+    translated: Boolean(plan.translated),
+    matched: Array.isArray(plan.matched) ? plan.matched : [],
+    note: plan.note || '',
+  };
   return {
     kind,
     query: q,
+    effectiveQuery,
+    searchInfo,
     gameVersion: gv,
     loader: ld,
     index: sort,

@@ -475,7 +475,28 @@
       latestVersion: String(hit.latest_version || ''),
       dateModified: hit.date_modified || null,
       projectType: String(hit.project_type || ''),
+      titleZh: '',
     };
+  }
+  function resModI18n() {
+    try { return (typeof window !== 'undefined' && window.ModSearchI18n) || null; } catch (_) { return null; }
+  }
+  function resPlanQuery(q) {
+    const m = resModI18n();
+    if (m && typeof m.plan === 'function') {
+      try { return m.plan(q); } catch (_) { /* fall through */ }
+    }
+    return { original: q, effectiveQuery: q, language: 'en', translated: false, matched: [], note: '' };
+  }
+  function resAnnotateHitI18n(hit) {
+    try {
+      const m = resModI18n();
+      if (!hit || !m || typeof m.localizeProject !== 'function' || !hit.title) return hit;
+      if (typeof m.hasZh === 'function' && m.hasZh(hit.title)) return hit;
+      const loc = m.localizeProject({ title: hit.title, slug: hit.slug });
+      if (loc && loc.zhName) hit.titleZh = loc.zhName;
+    } catch (_) { /* 词表异常不影响检索 */ }
+    return hit;
   }
   function resCompactVersion(v, kind) {
     const file = resPickFile(v, kind);
@@ -707,14 +728,24 @@
       const limit = Math.max(1, Math.min(24, Number(payload.limit) || 12));
       const offset = Math.max(0, Math.min(2000, Math.floor(Number(payload.offset) || 0)));
       const q = String(payload.query == null ? '' : payload.query).trim().slice(0, 100);
+      // 中英文双语检索：中文模组名/分类词自动映射为英文检索词（与桌面端 resources.js 共用 ModSearchI18n 词表）
+      const plan = resPlanQuery(q);
+      const effectiveQuery = String(plan.effectiveQuery || q).trim().slice(0, 100);
       const facets = [[`project_type:${def.projectType}`]];
       if (gv) facets.push([`versions:${gv}`]);
       if (ld && kind === 'mods') facets.push([`categories:${ld}`]);
       const data = await resFetchJson('/search', {
-        query: q, facets: JSON.stringify(facets), index: sort, limit: String(limit), offset: String(offset),
+        query: effectiveQuery, facets: JSON.stringify(facets), index: sort, limit: String(limit), offset: String(offset),
       });
-      const hits = (Array.isArray(data && data.hits) ? data.hits : []).map(resNormalizeHit);
-      return { kind, query: q, gameVersion: gv, loader: ld, index: sort, offset, limit, totalHits: Number(data && data.total_hits) || hits.length, hits };
+      const hits = (Array.isArray(data && data.hits) ? data.hits : []).map(resNormalizeHit).map(resAnnotateHitI18n);
+      const searchInfo = {
+        input: q, effectiveQuery,
+        language: plan.language || 'en',
+        translated: Boolean(plan.translated),
+        matched: Array.isArray(plan.matched) ? plan.matched : [],
+        note: plan.note || '',
+      };
+      return { kind, query: q, effectiveQuery, searchInfo, gameVersion: gv, loader: ld, index: sort, offset, limit, totalHits: Number(data && data.total_hits) || hits.length, hits };
     }
 
     async function localResourceVersions(payload = {}) {

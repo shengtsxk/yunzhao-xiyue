@@ -1288,6 +1288,10 @@ html[data-theme='night'] .launch-log { background: rgba(0, 0, 0, 0.28); }
 .res-results { display: flex; flex-direction: column; gap: 10px; }
 .res-results-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); padding: 0 2px; }
 .res-results-head .num { font-family: var(--font-num); font-size: 19px; font-weight: 600; }
+.res-zh { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.res-i18n-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.res-i18n-note { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--jade-soft); color: var(--jade); font-size: 11.5px; line-height: 1.5; }
+.res-i18n-note + .res-i18n-note { background: var(--nav-active); color: var(--ink-3); }
 .res-list { display: flex; flex-direction: column; gap: 10px; }
 .res-list.is-loading { opacity: 0.62; pointer-events: none; }
 .res-item {
