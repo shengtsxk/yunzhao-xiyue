@@ -60,10 +60,10 @@ test('曦月殿已开放：入口直通《中国古代模拟器》，可进入�
   assert.match(app, /layer\.classList\.remove\('open'\)/);
 });
 
-test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.1', () => {
+test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.2', () => {
   assert.match(html, /connect-src 'self' https: http: ws: wss: xiyue:/);
   assert.match(html, /media-src 'self' blob: https: http:\/\/127\.0\.0\.1:\* moyunmusic: xiyue:/);
-  assert.equal(pkg.version, '1.8.1');
+  assert.equal(pkg.version, '1.8.2');
 });
 
 test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐谱、录音与左上角小音碟', () => {
@@ -116,8 +116,8 @@ test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐�
   assert.match(css, /\.gs-float-disc/);
   assert.match(css, /\.wait-title/);
   // 版本
-  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=33/);
-  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '28'/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=34/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '29'/);
 });
 
 test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资源相同', () => {
@@ -200,7 +200,7 @@ test('1.6.2 / 游戏 2.4：全屏可拖拽缩放地图、城市可实际占领',
   assert.match(game, /anchors\.cities = cityA/);
   assert.match(game, /function clickCity\(i\)/);
   assert.match(game, /function scCityAttack\(G, from, to, stratId, troops, opt\)/);
-  assert.match(game, /S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;/);
+  assert.match(game, /S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;\s*\n\s*S\.regions\[riTo\]\.elite = 0; scClampElite\(S, riFrom\);/);
   assert.match(game, /function scCityFlipCheck\(S, ri\)/);
   assert.match(game, /AI 袭城/);
   assert.match(game, /S\.cOwn\[toC\] = fid/);
@@ -708,7 +708,8 @@ test('最新迭代：删除行动力，新增州域调兵，AI 都城失陷二�
   assert.match(game, /每年正月收税 · 行军可遭伏击/);
   // 调兵
   assert.match(game, /function scMoveTroops\(G, fromId, toId, amount\)/);
-  assert.match(game, /l: '调兵', s: '州域调遣', k: 'troop'/);
+  assert.match(game, /l: '练兵', s: '精兵·攻防', k: 'elite'/);
+  assert.doesNotMatch(game, /l: '调兵', s: '州域调遣', k: 'troop'/);
   assert.match(game, /m\.t === 'troop'/);
   assert.match(game, /调 兵 · 州 域 增 援/);
   assert.match(game, /本次将调 \$\{fmtTroops\(amount\)\} 人/);
@@ -745,9 +746,9 @@ test('最新迭代：攻城疆域渐染、举国臣服自西向东渐红、城�
   assert.match(game, /data\.terrAnim = \{\}; data\.terrAnimQueue = \[\];/);
   // 二、触发点：攻陷州域按城波次渐染；攻陷单城该城渐染；AI 袭城渐染；举国臣服按西→东大波次
   const idxRegPush = game.indexOf('if (riT >= 0) scPushRegionTerrAnim(S, riT, sideOwner, { dur: 1.05, waveSpan: 0.32 });');
-  const idxRegSync = game.indexOf('to.owner = sideOwner; to.troops = remain; scSyncRegionCities(S, toId, sideOwner);');
+  const idxRegSync = game.indexOf('to.owner = sideOwner; to.troops = remain; to.elite = 0; scClampElite(S, fromId); scSyncRegionCities(S, toId, sideOwner);');
   assert.ok(idxRegPush > 0 && idxRegSync > idxRegPush);
-  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\);\s*\n\s*scPushMapFx\(G, \{ type: 'capture'[^\n]*\);\s*\n\s*S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;/);
+  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\);\s*\n\s*scPushMapFx\(G, \{ type: 'capture'[^\n]*\);\s*\n\s*S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;\s*\n\s*S\.regions\[riTo\]\.elite = 0; scClampElite\(S, riFrom\);/);
   assert.ok((game.match(/scPushTerrAnim\(S,/g) || []).length >= 4);
   assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\)/);
   assert.match(game, /oldCities\.map\(\(i\) => \(\{ i, from: fid, to: 'p' \}\)\), \{ dur: 1\.15, waveSpan: 2\.15, replace: true \}/);
@@ -820,7 +821,7 @@ test('最新迭代：劝农兴商限一次、百万银两与数十万大军、�
   assert.match(game, /行军约 \$\{m\.totalDays\} 日/);
   assert.doesNotMatch(paBlock, /const res = scResolveAttack/);
   const idxCA = game.indexOf('function scCityAttack(G, from, to, stratId, troops, opt) {');
-  const caBlock = game.slice(idxCA, idxCA + 1800);
+  const caBlock = game.slice(idxCA, idxCA + 3600);
   assert.match(caBlock, /scStartCityMarch\(G, S, 'p', from, to/);
   assert.match(game, /行军约 \$\{m\.totalDays\} 日/);
   assert.doesNotMatch(caBlock, /S\.cOwn\[to\] = 'p'/);
@@ -888,7 +889,7 @@ test('最新迭代：城市调兵（任意城互调）、任意城出兵与可�
   assert.match(game, /scPushMapFx\(G, \{ type: 'ripple', city: toCity, dur: 1\.2, color: '#d8b46a' \}\);/);
   // 二、调兵弹窗与任意城池选择器
   assert.match(game, /function scOpenCityMoveModal\(G, toCity\)/);
-  assert.match(game, /btn\(ctx, \{ x: ex \+ 102, y: ey, w: 96, h: 60 \}, '调 兵'/);
+  assert.match(game, /btn\(ctx, \{ x: ex \+ 102, y: ey, w: 96, h: 60 \}, '练 兵'/);
   assert.match(game, /m\.t === 'cityMove'/);
   assert.match(game, /m\.t === 'cityPick'/);
   assert.match(game, /mode: 'moveSrc'/);
@@ -912,7 +913,7 @@ test('最新迭代：城市调兵（任意城互调）、任意城出兵与可�
   assert.match(game, /m\.ratio = clamp\(ratio - 0\.05, 0\.05, 1\);/);
   assert.match(game, /m\.ratio = clamp\(ratio \+ 0\.05, 0\.05, 1\);/);
   assert.match(game, /const presets = \[\['25%', 0\.25\], \['50%', 0\.5\], \['70%', 0\.7\], \['90%', 0\.9\], \['最大', 1\]\];/);
-  assert.match(game, /scCityAttack\(G, m\.from, m\.to, m\.strat, att, \{ pincer: !!m\.pincer \}\)/);
+  assert.match(game, /scCityAttack\(G, m\.from, m\.to, m\.strat, att, \{ pincer: !!m\.pincer, extra: m\.extra \}\)/);
   assert.match(game, /scPlayerAttack\(G, m\.from, m\.to, m\.strat, \{ fromCity: srcCity, troops: att, pincer: !!m\.pincer \}\)/);
   // 五、城市/政策/调兵动画
   assert.match(game, /function scPushMapFx\(G, fx\)/);
@@ -965,7 +966,7 @@ test('最新迭代：修复选中城离屏崩 UI、城市设伏、都护府与�
   assert.match(game, /if \(S\.protectorates && S\.protectorates\[rid\] && S\.regions\[rid\] && S\.regions\[rid\]\.owner === 'p'\) b \+= 0\.15;/);
   assert.match(game, /if \(defOwner === 'p'\) defBonus \*= 1 \+ scProtectorateDef\(S, toId\) \+ scGeneralRegionBonus\(S, toId\)\.def \+ \(scOfficialEffects\(S\)\.defMul \|\| 0\);/);
   assert.match(game, /if \(ownerTo === 'p'\) defMul \*= 1 \+ scProtectorateDef\(S, REGIONS\[riTo\]\.id\) \+ scGeneralCityBonus\(S, to\)\.def \+ \(scOfficialEffects\(S\)\.defMul \|\| 0\);/);
-  assert.match(game, /S\.prestige = clamp\(S\.prestige \+ \(S\.mod\.prestigeTurn \+ nProt \+ \(S\.influence > 70 \? 1 : 0\)\) \/ 10, 0, 100\);/);
+  assert.match(game, /S\.prestige = clamp\(S\.prestige \+ \(S\.mod\.prestigeTurn \+ \(offFx\.prestigeTurn \|\| 0\) \+ \(facFx\.prestigeTurn \|\| 0\) \+ nProt \+ \(S\.influence > 70 \? 1 : 0\)\) \/ 10, 0, 100\);/);
   assert.match(game, /都护府匾额：金褐描边题签 \+ 都护姓名/);
   assert.match(game, /btn\(ctx, \{ x: ex, y: ey, w: 96, h: 60 \}, '都护府'/);
   assert.match(game, /m\.t === 'protectorate'/);
@@ -1017,8 +1018,8 @@ test('最新迭代 2027-01：威望与军队、六部归国家折叠、官员派
   // 三、政治：大臣派别、7 官职任免、抄家、官员寿命与死亡、诸葛亮只在丞相生效
   assert.match(game, /const OFFICE_ORDER = \['chancellor', 'taiwei', 'yushidafu', 'dasinong', 'dahonglu', 'taichang', 'tingwei'\]/);
   for (const f of ['清流', '革新', '守旧', '军功']) assert.ok(game.includes(f), f);
-  assert.match(game, /id: 'of_zhugeliang', name: '诸葛亮', age: 42, lifespan: 54, faction: 'qingliu', office: 'chancellor', wealth: 3, fx: \{ corruptionCap: 10, incomeMul: 0\.20, atkMul: 0\.20, moraleAdd: 10 \}/);
-  assert.match(game, /desc: '腐败永久不超过10；收入\+20%；攻击力\+20%；民心\+10'/);
+  assert.match(game, /id: 'of_zhugeliang', name: '诸葛亮', age: 42, lifespan: 54, faction: 'qingliu', office: 'chancellor', wealth: 3, fx: \{ zhugeReform: 1, incomeMul: 0\.20, atkMul: 0\.20, moraleAdd: 10 \}/);
+  assert.match(game, /desc: '任丞相时5年内将腐败降至10，之后永久小于10；收入\+20%；攻击力\+20%；民心\+10'/);
   assert.match(game, /if \(o\.office === oid && o\.fx\)/);
   assert.match(game, /function scOfficialEffects\(S\)/);
   assert.match(game, /function scAssignOfficial\(G, officeId, oid\)/);
@@ -1180,7 +1181,7 @@ test('2027-01 安史之乱分支：合理历史事件链按序触发、可玩安
   assert.match(game, /catName: '开国大典'/);
   assert.match(game, /data\.emperor = Object\.assign\(\{ active: false, dynasty: '', title: '', date: '' \}, data\.emperor \|\| \{\}\);/);
   assert.match(game, /canProclaimEmperor\) \? ` · 皇位 \$\{S\.emperor && S\.emperor\.active \? S\.emperor\.title : '未称帝'\}` : ''/);
-  assert.match(game, /btn\(ctx, \{ x: bx \+ 518, y: by \+ 136, w: 190, h: 32 \}, empActive \? `已称帝 · \$\{S\.emperor\.dynasty\}` : '登基称帝'/);
+  assert.match(game, /btn\(ctx, \{ x: bx \+ 670, y: by \+ 136, w: 194, h: 32 \}, empActive \? `已称帝 · \$\{S\.emperor\.dynasty\}` : '登基称帝'/);
   assert.match(game, /G\.modal = \{ t: 'emperor', page: 0 \};/);
   assert.match(game, /m\.t === 'emperor'/);
   assert.match(game, /function scDrawEmperorModal\(m, cx\)/);
@@ -1233,5 +1234,99 @@ test('1.8.1 高山流水：按搜索的乐谱演奏——搜到即奏、内置�
   assert.match(gs, /id=\["'\]jianpuOut\["'\]/);
   // 六、正式服隐藏体验服标识 + 版本号
   assert.match(css, /\.trial-chip\[hidden\] \{ display: none !important; \}/);
-  assert.equal(pkg.version, '1.8.1');
+  assert.equal(pkg.version, '1.8.2');
+});
+
+test('1.8.2：都城补全、偷袭胜率、精兵/容兵/补给站、百官腐败异心与奸臣、谣言、废除调兵改他城合攻、安史长安失陷、威望腐败战力、诸葛亮五年之约、黄金量级与科举', () => {
+  const game = fs.readFileSync(path.join(root, 'src/renderer/xiyuedian-game.js'), 'utf8');
+  // 一、都城 bug：以 S.capitals 为权威并保证每个存活势力都有都城
+  assert.match(game, /function capitalMapFor\(S\)/);
+  assert.match(game, /以各势力当前实际都城为准（含迁都后的新都城）；每一方存活势力必有「都」题签/);
+  assert.match(game, /function scEnsureCapitals\(S\)/);
+  assert.match(game, /保证每一个尚有疆土的势力（含 AI 与玩家）都有一座现存都城，防止出现「对面没有都城」/);
+  assert.match(game, /scEnsureCapitals\(S\);\n    scCourtMonthlyTick\(S\);/);
+  assert.match(game, /scEnsureCapitals\(S\);\n    return best;/);
+  // 二、偷袭提高胜率
+  assert.match(game, /id: 'surprise', name: '偷袭', group: -1, groupName: '奇袭', mul: 1\.5, sneak: true, maxTroops: 50 \* TROOP_SCALE/);
+  assert.match(game, /if \(opts\.surprise\) atkBonus \*= 1\.5;/);
+  assert.match(game, /if \(opts\.surprise\) defBonus \*= 0\.72;/);
+  assert.match(game, /if \(strat\.sneak\) atkMul \*= 1\.5;/);
+  assert.match(game, /strat && strat\.sneak \? 0\.72 : 1/);
+  // 三、精兵系统与每城容兵上限 + 兵营/补给站增益
+  assert.match(game, /精兵系统：在已修兵营的州域将普通士卒练为精锐/);
+  assert.match(game, /function scTrainElite\(G, rid\)/);
+  assert.match(game, /function scCityCapacity\(S, i\)/);
+  assert.match(game, /br \* 40000 \+ sup \* 20000/);
+  assert.match(game, /function scRegionEliteRatio\(S, rid\)/);
+  assert.match(game, /atkBonus \*= 1 \+ scRegionEliteRatio\(S, fromId\) \* 0\.35;/);
+  assert.match(game, /defBonus \*= 1 \+ scRegionEliteRatio\(S, toId\) \* 0\.35;/);
+  assert.match(game, /atkMul \*= 1 \+ scRegionEliteRatio\(S, riFrom\) \* 0\.35;/);
+  assert.match(game, /defMul \*= 1 \+ scRegionEliteRatio\(S, riTo\) \* 0\.35;/);
+  assert.match(game, /l: '练兵', s: '精兵·攻防', k: 'elite'/);
+  assert.match(game, /function scFeedCities\(S, rid, amount\)/);
+  assert.match(game, /if \(freeTo <= 0\)/);
+  assert.match(game, /每城容兵 \+/);
+  // 补给站：收入 +6%/级、行军提速、容兵 +2 万/级
+  assert.match(game, /\(reg\.supply \|\| 0\) \* 0\.06 \+ \(reg\.barracks \|\| 0\) \* 0\.015/);
+  assert.match(game, /d = Math\.max\(2, Math\.round\(d \* \(1 - Math\.min\(0\.25, \(Number\(fromReg\.supply\) \|\| 0\) \* 0\.08\)\)\)\);/);
+  // 四、更多官员、腐败/异心与奸臣系统
+  for (const nm of ['郭子仪', '李靖', '岳飞', '寇准', '姚崇', '于谦', '范仲淹', '苏轼', '沈括', '王阳明', '戚继光', '郑和']) assert.ok(game.includes("name: '" + nm + "'"), '缺少官员：' + nm);
+  assert.match(game, /function scSeedOfficialVice\(d\)/);
+  assert.match(game, /o\.corrupt = clamp\(Math\.round\(\(\(Number\(o\.corrupt\) \|\| 0\) \+ cd\) \* 100\) \/ 100, 0, 100\);/);
+  assert.match(game, /o\.disloyal = clamp\(Math\.round\(\(\(Number\(o\.disloyal\) \|\| 0\) \+ dd\) \* 100\) \/ 100, 0, 100\);/);
+  assert.match(game, /o\.traitor = \(o\.corrupt >= 60 && o\.disloyal >= 50\) \|\| o\.corrupt >= 85;/);
+  assert.match(game, /奸臣窃据高位：侵蚀国用、败坏吏治、动摇军心民心/);
+  assert.match(game, /txt\(ctx, '奸臣', x \+ w - 110, y \+ 24/);
+  assert.match(game, /腐败 \$\{Math\.round\(Number\(o\.corrupt\) \|\| 0\)\}\/100 · 异心/);
+  // 五、谣言传播
+  assert.match(game, /function scSpreadRumor\(G, fid\)/);
+  assert.match(game, /function scDrawRumorModal\(m, cx\)/);
+  assert.match(game, /btn\(ctx, \{ x: bx \+ 484, y: by \+ 136, w: 180, h: 32 \}, '散布谣言'/);
+  assert.match(game, /m\.t === 'rumor'/);
+  assert.match(game, /敌国至多四处州域逃散 8%-15% 兵力、民变 \+18%/);
+  // 六、删除底栏「调兵」，派兵进攻可调遣其他城池兵力
+  assert.doesNotMatch(game, /l: '调兵', s: '州域调遣', k: 'troop'/);
+  assert.doesNotMatch(game, /'调 兵'/);
+  assert.match(game, /可同时调遣其他己方城池的兵力随军出征/);
+  assert.match(game, /extraSources: extraList/);
+  assert.match(game, /mode: 'attackExtra'/);
+  assert.match(game, /调遣他城兵力 · 合兵助攻/);
+  assert.match(game, /scCityAttack\(G, m\.from, m\.to, m\.strat, att, \{ pincer: !!m\.pincer, extra: m\.extra \}\)/);
+  assert.match(game, /调遣他城兵力（已选 \+/);
+  // 七、安史之乱第四回：潼关失陷 → 长安与关中归安史，大唐迁都
+  assert.match(game, /gz\.owner = an; gz\.troops = Math\.max\(8 \* TROOP_SCALE, Math\.round\(\(Number\(gz\.troops\) \|\| 0\) \* 0\.85\)\); gz\.elite = 0;/);
+  assert.match(game, /scSyncRegionCities\(S, 'guanzhong', an\);/);
+  assert.match(game, /长安陷落，关中诸城尽归/);
+  assert.match(game, /唐室西幸：大唐行在迁至/);
+  assert.match(game, /灵武行在诏令勤王：巴蜀 \+6000/);
+  // 八、威望影响战斗力 / 腐败每点 -1% 战斗力
+  assert.match(game, /function scPrestigeCombatMul\(S\) \{ return clamp\(1 \+ \(\(Number\(S && S\.prestige\) \|\| 0\) - 50\) \* 0\.004, 0\.7, 1\.25\); \}/);
+  assert.match(game, /function scCorruptionCombatMul\(S\) \{ return Math\.max\(0\.05, 1 - clamp\(Number\(S && S\.corruption\) \|\| 0, 0, 100\) \* 0\.01\); \}/);
+  assert.match(game, /if \(isPlayer\) atkBonus \*= scPrestigeCombatMul\(S\) \* scCorruptionCombatMul\(S\);/);
+  assert.match(game, /if \(defOwner === 'p'\) defBonus \*= scPrestigeCombatMul\(S\) \* scCorruptionCombatMul\(S\);/);
+  assert.match(game, /atk \*= scPrestigeCombatMul\(S\) \* scCorruptionCombatMul\(S\) \* \(1 \+ scRegionEliteRatio\(S, fromId\) \* 0\.35\);/);
+  assert.match(game, /威望影响战斗力（50 为基准，每点约±0\.4%）；腐败每 1 点减 1% 战斗力/);
+  // 九、诸葛亮：任丞相 5 年内降到 10，之后永久小于 10
+  assert.match(game, /fx: \{ zhugeReform: 1, incomeMul: 0\.20, atkMul: 0\.20, moraleAdd: 10 \}/);
+  assert.match(game, /任丞相时5年内将腐败降至10，之后永久小于10；收入\+20%；攻击力\+20%；民心\+10/);
+  assert.match(game, /S\.zhugeMonths = Math\.min\(60, Math\.round\(\(\(Number\(S\.zhugeMonths\) \|\| 0\) \+ 0\.1\) \* 1000\) \/ 1000\);/);
+  assert.match(game, /if \(S\.zhugeLock \|\| \(scZhugeReformActive\(S\) && Number\(S\.zhugeMonths \|\| 0\) >= 60\)\) \{/);
+  assert.match(game, /S\.corruption = Math\.min\(S\.corruption, 9\.9\);/);
+  // 十、初始黄金与银两同量级 + 迁移
+  assert.match(game, /goldOZ: Math\.round\(def\.gold \* 160\), goldV: 2/);
+  assert.match(game, /function fmtGold\(n\)/);
+  assert.match(game, /if \(data\.goldV !== 2\) \{/);
+  assert.match(game, /v: fmtGold\(st\.goldOZ\)/);
+  assert.match(game, /\['黄金储备', fmtGold\(S\.goldOZ\), C\.gold\]/);
+  // 十一、特定朝代科举考试（隋唐宋明清）
+  assert.match(game, /const KEJU_DYNS = \['隋', '唐', '宋', '明', '清'\];/);
+  assert.match(game, /function scTakeKeju\(G\)/);
+  assert.match(game, /function scDrawKejuModal\(m, cx\)/);
+  assert.match(game, /function scDrawKejuResultModal\(m, cx\)/);
+  assert.match(game, /科举三年一科：下一科在/);
+  assert.match(game, /o\.origin === '科举'/);
+  assert.match(game, /custom: true,/);
+  assert.match(game, /kejuOk \? '科举取士' : '科举（此朝未设）'/);
+  assert.match(game, /m\.t === 'keju'/);
+  assert.match(game, /m\.t === 'kejuResult'/);
 });
