@@ -365,7 +365,7 @@
     P('mil', '精兵简政', 260, '汰冗兵、省浮费：攻击 +8%，白银每月 +60', { atk: 0.08, goldTurn: 60 }),
     P('mil', '兵贵神速', 280, '出其不意、攻其无备：攻击 +12%，兵法威力 +8%', { atk: 0.12, stratMul: 0.08 }),
     P('mil', '奇正相生', 300, '以正合、以奇胜：兵法威力 +12%，科技 +2', { stratMul: 0.12, tech: 2 }),
-    P('mil', '全民皆兵', 320, '举国皆兵、众志成城：征兵 +40%，城防 +5%，民心 -3', { recruit: 0.4, def: 0.05, morale: -3 }),
+    P('mil', '全民皆兵', 320, '举国皆兵、众志成城：征兵 +50%，军心 +8，攻击 +5%，民心 -3', { recruit: 0.5, armyMorale: 8, atk: 0.05, morale: -3 }),
   ];
   const POLICY_BY_ID = Object.fromEntries(POLICY_LIBRARY.map((p) => [p.id, p]));
   const POLICY_BY_CAT = {};
@@ -415,7 +415,7 @@
     ['走为上', 5, 1.06, '避其锋芒、全师而走，以图后举'],
   ];
   const STRATAGEMS = STRATAGEM_RAW.map(([name, g, mul, desc], i) => ({ id: 'st' + i, name, group: g, groupName: STRAT_GROUPS[g], mul, desc }));
-  const SURPRISE = { id: 'surprise', name: '偷袭', group: -1, groupName: '奇袭', mul: 1.32, sneak: true, desc: '不宣而战、夜袭敌营：威力大增，出奇制胜' };
+  const SURPRISE = { id: 'surprise', name: '偷袭', group: -1, groupName: '奇袭', mul: 1.32, sneak: true, maxTroops: 50 * TROOP_SCALE, desc: '不宣而战、夜袭敌营：威力大增；遭伏击率 -50%，行军速度 +50%，军队规模上限 5 万' };
 
   function fmtArea(m2) {
     const v = Math.max(0, Math.round(m2));
@@ -448,6 +448,8 @@
     if (e.atk) S.mod.atk += e.atk;
     if (e.def) S.mod.def += e.def;
     if (e.stratMul) S.mod.stratMul += e.stratMul;
+    if (e.armyMorale) S.armyMorale = clamp((Number(S.armyMorale) || 0) + e.armyMorale, 0, 100);
+    if (e.corruption) S.corruption = clamp((Number(S.corruption) || 0) + e.corruption, 0, 100);
     if (e.stability) {
       S.mod.stability += e.stability * 0.35;
       for (const r of REGIONS) {
@@ -624,8 +626,8 @@
       ],
     },
     {
-      id: 'sanguo', dyn: '汉', title: '群雄逐鹿', year: '公元 208 年', ruler: '一方诸侯', diff: '★★★★',
-      tag: '乱世争霸', intro: '汉室倾颓，群雄并起。你以一隅之地起兵，北有强敌，东有劲邻，唯有合纵连横、择机而战，方能问鼎中原。',
+      id: 'sanguo', dyn: '汉', title: '汉末三国', year: '公元 208 年', ruler: '一方诸侯', diff: '★★★★',
+      branchOf: 'han', tag: '汉末分支', intro: '汉室倾颓，群雄并起。你以一隅之地起兵，北有强敌，东有劲邻，唯有合纵连横、择机而战，方能问鼎中原。',
       maxTurns: 22, gold: 700, food: 820, morale: 68, prestige: 55,
       map: { bashu: ['p', 46], jingchu: ['p', 40], zhongyuan: ['cao', 58], hebei: ['cao', 52], guanzhong: ['cao', 46], jiangdong: ['sun', 56], longyou: ['qun', 22], liaodong: ['qun', 24], lingnan: ['qun', 18] },
       factions: { cao: { name: '曹', aggr: 0.55 }, sun: { name: '孙', aggr: 0.35 }, qun: { name: '群雄', aggr: 0.15 } },
@@ -2068,6 +2070,7 @@
     if (!data.protectorates || typeof data.protectorates !== 'object') data.protectorates = {};
     if (!data.cityAmbushes || typeof data.cityAmbushes !== 'object') data.cityAmbushes = {};
     scNormalizeGeneralState(data);
+    scNormalizeOfficialState(data);
     if (!data.econV) {
       // 旧存档迁移到「百万银两 / 数十万大军」新尺度
       data.gold = Math.round((Number(data.gold) || 0) * SILVER_SCALE);
@@ -2094,7 +2097,7 @@
     let S;
     try { S = restoreScenarioFromSave(slot); } catch (err) { if (G && G.toast) G.toast('存档损坏，无法读取'); return false; }
     if (!S) { if (G && G.toast) G.toast('存档损坏，无法读取'); return false; }
-    G.loading = null; G.trans = null; G.modal = null; G.mapFx = []; G.policyFx = null;
+    G.loading = null; G.trans = null; G.modal = null; G.mapFx = []; G.policyFx = null; G.battleAnim = null; G.battleQueue = [];
     G.scenIdx = S.idx; G.scen = S; G.factionPick = S.playerFaction || 'p';
     G.mapView = 'image';
     try { ensureDynMap(dynMapKeyFor(S)); } catch (_) { /* ignore */ }
@@ -2455,6 +2458,7 @@
     };
     state.capitals = scInitCapitalsForState(state);
     scNormalizeGeneralState(state);
+    scInitOfficialState(state);
     return state;
   }
   // =========================================================================
@@ -2605,6 +2609,11 @@
   }
   function scOwnCount(S) { return REGIONS.filter((r) => S.regions[r.id].owner === 'p').length; }
   function scTotalTroops(S) { return REGIONS.reduce((a, r) => a + (S.regions[r.id].owner === 'p' ? S.regions[r.id].troops : 0), 0); }
+  function scGrandTroops(S) {
+    let t = scTotalTroops(S);
+    if (S && Array.isArray(S.cOwn)) for (let i = 0; i < CITIES.length; i += 1) if (scCityOwner(S, i) === 'p') t += S.cGar[i] || 0;
+    return Math.round(t);
+  }
   function scCities(S) {
     const out = []; let pop = 0; let area = 0;
     for (let i = 0; i < CITIES.length; i += 1) {
@@ -2618,7 +2627,8 @@
     const c = scCities(S);
     const trade = Math.max(0.25, 1 + (S.mod && S.mod.trade ? S.mod.trade : 0));
     const techF = 0.6 + (S.tech || 0) / 100;
-    const stability = clamp(0.55 + (S.morale || 0) / 220 + (S.attraction || 0) / 700 + (S.influence || 0) / 900, 0.4, 1.45);
+    const effMorale = scEffectiveMorale(S);
+    const stability = clamp(0.55 + effMorale / 220 + (S.attraction || 0) / 700 + (S.influence || 0) / 900, 0.4, 1.45);
     const infra = REGIONS.reduce((a, r) => {
       const reg = S.regions[r.id];
       return a + (reg && reg.owner === 'p' ? (reg.bridge || 0) * 0.05 + (reg.supply || 0) * 0.03 : 0);
@@ -2639,11 +2649,14 @@
       }
     }
     const gdpBonus = c.pop > 0 ? clamp(bonusW / c.pop, 0, 0.65) : 0;
-    const total = Math.round((agri + craft + commerce) * (1 + gdpBonus));
-    return { total, agri, craft, commerce, trade, techF, stability, infra, pop: c.pop, cities: c.count, gdpBonus };
+    const oEff = scOfficialEffects(S); const fEff = scFactionEffects(S);
+    const officialMul = (oEff.incomeMul || 0) + (fEff.incomeMul || 0) + (oEff.tradeBonus || 0);
+    const corrPenalty = clamp((Number(S.corruption) || 0) * 0.004, 0, 0.45);
+    const total = Math.round((agri + craft + commerce) * (1 + gdpBonus) * (1 + officialMul) * (1 - corrPenalty));
+    return { total, agri, craft, commerce, trade, techF, stability, infra, pop: c.pop, cities: c.count, gdpBonus, officialMul, corrPenalty };
   }
   function scTaxCollectFactor(S) {
-    return clamp(0.72 + (S.morale || 0) / 350 + (S.prestige || 0) / 600 + (S.influence || 0) / 800, 0.5, 1.35);
+    return clamp(0.72 + scEffectiveMorale(S) / 350 + (S.prestige || 0) / 600 + (S.influence || 0) / 800, 0.5, 1.35);
   }
   function scTaxIncomeAt(S, rate) {
     const g = scGDP(S);
@@ -2678,7 +2691,7 @@
     const avail = scRecruitAvail(S);
     // 每名新兵白银 12 两、粮草 0.8 石
     const afford = Math.max(0, Math.floor(Math.min(S.gold / 12, S.food / 0.8)));
-    const want = Math.round((avail * 0.0025 + 25 * TROOP_SCALE) * (1 + (S.mod && S.mod.recruit ? S.mod.recruit : 0)));
+    const want = Math.round((avail * 0.0025 + 25 * TROOP_SCALE) * (1 + (S.mod && S.mod.recruit ? S.mod.recruit : 0) + (scOfficialEffects(S).recruitMul || 0)));
     const add = Math.max(0, Math.min(avail, afford, want));
     return { avail, afford, want, add, costG: Math.round(add * 12), costF: Math.round(add * 0.8) };
   }
@@ -2701,7 +2714,7 @@
       food: Math.round(S.food), morale: Math.round(S.morale), prestige: Math.round(S.prestige),
       attraction: Math.round(S.attraction), influence: Math.round(S.influence), tech: Math.round(S.tech),
       taxRate: Math.round(S.taxRate), tax: scTaxIncome(S), annualTax: scTaxIncome(S), gdp: g.total, gdpParts: g, recruit: scRecruitAvail(S), power: scPower(S),
-      pop: c.pop, area: c.area, cities: c.count, regions: scOwnCount(S), troops: scTotalTroops(S),
+      pop: c.pop, area: c.area, cities: c.count, regions: scOwnCount(S), troops: scTotalTroops(S), grandTroops: scGrandTroops(S),
     };
   }
   function scLog(S, msg) {
@@ -2748,6 +2761,7 @@
   const RT_DAY_SEC = 1.5;
   function scRealtimeIncomeTick(G, S) {
     if (!S || S.finished) return;
+    scCourtMonthlyTick(S);
     const n = scOwnCount(S);
     // 税银改为每年正月一次征收；平时只入账政策带来的月入（如盐铁、丝路）
     const incG = Math.round(((S.mod.goldTurn || 0) * SILVER_SCALE) / 10);
@@ -2788,6 +2802,7 @@
   }
   function scRealtimeFrame(G, dt) {
     const S = G.scen; if (!S || S.finished) return;
+    if (G.battleAnim) return;
     S.rt = S.rt || { dayAcc: 0, incDays: 0, monthDays: 0, aiAcc: 0, aiNext: 7 };
     if (S.rebelCool > 0) S.rebelCool -= dt;
     S.rt.dayAcc += dt;
@@ -2796,9 +2811,23 @@
       S.rt.dayAcc -= RT_DAY_SEC; guard += 1;
       const prevY = S.date ? S.date.y : null;
       scAdvanceOneDay(S);
-      if (prevY != null && S.date && S.date.y !== prevY) scCollectAnnualTax(G, S);
+      if (prevY != null && S.date && S.date.y !== prevY) { scCollectAnnualTax(G, S); scYearlyOfficials(G, S); }
       scMarchTickDay(G, S);
+      if (G.battleAnim) { S.rt.dayAcc = Math.min(S.rt.dayAcc, 0.4); return; }
       if (S.finished || G.modal) { S.rt.dayAcc = Math.min(S.rt.dayAcc, 0.4); return; }
+      if (!S.duel) {
+        let spawnedCase = false;
+        S.rt.caseAcc = (S.rt.caseAcc || 0) + 1;
+        if (S.rt.caseAcc >= (S.rt.caseNext || 12)) {
+          S.rt.caseAcc = 0; S.rt.caseNext = 10 + Math.floor(Math.random() * 12);
+          if ((S.cases || []).length < 4 && !G.modal) { scSpawnCase(G, S); spawnedCase = true; }
+        }
+        S.rt.calAcc = (S.rt.calAcc || 0) + 1;
+        if (!spawnedCase && S.rt.calAcc >= (S.rt.calNext || 16)) {
+          S.rt.calAcc = 0; S.rt.calNext = 16 + Math.floor(Math.random() * 16);
+          if (!G.modal) { scTriggerCalamity(G, S); if (G.modal) { S.rt.dayAcc = Math.min(S.rt.dayAcc, 0.4); return; } }
+        }
+      }
       if (!S.duel && S.date && (S.date.d === 1 || S.date.d === 11 || S.date.d === 21)) saveAutoScenario(G, S);
       S.rt.monthDays = (S.rt.monthDays || 0) + 1; S.rt.incDays = (S.rt.incDays || 0) + 1;
       if (S.rt.incDays >= 3) {
@@ -2808,6 +2837,7 @@
       }
       if (S.rt.monthDays >= 30) {
         S.rt.monthDays = 0; S.turn += 1;
+        scMonthlyDesertion(G, S);
         scLog(S, `时序流转 · 第 ${S.turn} 月（${scDateStr(S)}）`);
         scCheck(G); if (S.finished || G.modal) return;
         if (!S.duel && Math.random() < 0.34) {
@@ -3192,6 +3222,526 @@
     }
     return true;
   }
+  // ===== 国家系统：六部官位、官员派别与寿命、抄家、腐败、军心、俘虏、天灾人祸、案件 =====
+  const OFFICE_ORDER = ['chancellor', 'taiwei', 'yushidafu', 'dasinong', 'dahonglu', 'taichang', 'tingwei'];
+  const OFFICES = {
+    chancellor: { id: 'chancellor', name: '丞相', seal: '相', desc: '总揽政务；在任者人岗相适则特有政略生效', base: {} },
+    taiwei: { id: 'taiwei', name: '太尉', seal: '尉', desc: '掌全国兵事', base: { atkMul: 0.05, defMul: 0.05 } },
+    yushidafu: { id: 'yushidafu', name: '御史大夫', seal: '御', desc: '掌监察百官、整肃吏治', base: { corruptionDelta: -1.5, confiscateBonus: 0.10 } },
+    dasinong: { id: 'dasinong', name: '大司农', seal: '农', desc: '掌钱粮财政', base: { incomeMul: 0.06 } },
+    dahonglu: { id: 'dahonglu', name: '大鸿胪', seal: '鸿', desc: '掌藩属外交', base: { diplomacy: 6 } },
+    taichang: { id: 'taichang', name: '太常', seal: '常', desc: '掌礼乐文教与科技', base: { techTurn: 0.4 } },
+    tingwei: { id: 'tingwei', name: '廷尉', seal: '廷', desc: '掌刑狱与案件审理', base: { caseBonus: 0.10, unrestReduce: 1 } },
+  };
+  const COURT_FACTIONS = {
+    qingliu: { name: '清流', color: '#3d6b5c', desc: '清廉正直：支持高时腐败增长减缓、威望上升' },
+    gaige: { name: '革新', color: '#9e2f28', desc: '变法图强：支持高时科技与收入提升' },
+    shoujiu: { name: '守旧', color: '#7a5b86', desc: '循礼守成：支持高时民变平息、局势稳定' },
+    jungong: { name: '军功', color: '#8a4a52', desc: '军功集团：支持高时军心与攻势提升' },
+  };
+  const COURT_FACTION_ORDER = ['qingliu', 'gaige', 'shoujiu', 'jungong'];
+  const OFFICIAL_ROSTER = [
+    { id: 'of_zhugeliang', name: '诸葛亮', age: 42, lifespan: 54, faction: 'qingliu', office: 'chancellor', wealth: 3, fx: { corruptionCap: 10, incomeMul: 0.20, atkMul: 0.20, moraleAdd: 10 }, desc: '腐败永久不超过10；收入+20%；攻击力+20%；民心+10' },
+    { id: 'of_fangxuanling', name: '房玄龄', age: 54, lifespan: 70, faction: 'gaige', office: 'chancellor', wealth: 8, fx: { incomeMul: 0.12, techTurn: 0.5, corruptionDelta: -0.5 }, desc: '收入+12%；科技每月+0.5；腐败增长减缓' },
+    { id: 'of_xiaohe', name: '萧何', age: 50, lifespan: 64, faction: 'gaige', office: 'dasinong', wealth: 10, fx: { incomeMul: 0.18, foodTurn: 90, recruitMul: 0.05 }, desc: '收入+18%；粮草每月+90；征兵+5%' },
+    { id: 'of_sanghongyang', name: '桑弘羊', age: 45, lifespan: 62, faction: 'gaige', office: 'dasinong', wealth: 14, fx: { incomeMul: 0.15, tradeBonus: 0.10, corruptionDelta: 0.6 }, desc: '收入+15%；商贸+10%；腐败每月+0.6' },
+    { id: 'of_zhangjuzheng', name: '张居正', age: 47, lifespan: 58, faction: 'gaige', office: 'chancellor', wealth: 22, fx: { incomeMul: 0.15, techTurn: 0.4, corruptionCap: 35, defMul: 0.05 }, desc: '收入+15%；科技每月+0.4；腐败不超过35；防御+5%' },
+    { id: 'of_hekun', name: '和珅', age: 44, lifespan: 50, faction: 'shoujiu', office: 'dasinong', wealth: 180, fx: { incomeMul: 0.25, corruptionDelta: 4, prestigeTurn: 0.5 }, desc: '收入+25%；威望每月+0.5；腐败每月+4（抄家可得巨银）' },
+    { id: 'of_weizheng', name: '魏徵', age: 52, lifespan: 64, faction: 'qingliu', office: 'yushidafu', wealth: 4, fx: { corruptionDelta: -3, prestigeTurn: 1, moraleAdd: 3 }, desc: '腐败每月-3；威望每月+1；民心+3' },
+    { id: 'of_hairui', name: '海瑞', age: 56, lifespan: 74, faction: 'qingliu', office: 'yushidafu', wealth: 2, fx: { corruptionCap: 5, confiscateBonus: 0.5, caseBonus: 0.15 }, desc: '腐败永久不超过5；抄家收益+50%；审案成功率+15%' },
+    { id: 'of_bao_zheng', name: '包拯', age: 48, lifespan: 64, faction: 'qingliu', office: 'tingwei', wealth: 3, fx: { corruptionCap: 8, caseBonus: 0.25, prestigeTurn: 0.6 }, desc: '腐败永久不超过8；审案成功率+25%；威望每月+0.6' },
+    { id: 'of_direnjie', name: '狄仁杰', age: 50, lifespan: 71, faction: 'qingliu', office: 'tingwei', wealth: 5, fx: { caseBonus: 0.3, corruptionDelta: -1.5, prestigeTurn: 0.5 }, desc: '审案成功率+30%；腐败每月-1.5；威望每月+0.5' },
+    { id: 'of_shangyang', name: '商鞅', age: 44, lifespan: 57, faction: 'gaige', office: 'tingwei', wealth: 6, fx: { corruptionDelta: -2, incomeMul: 0.10, caseBonus: 0.2, moraleAdd: -2 }, desc: '腐败每月-2；收入+10%；审案成功率+20%；民心-2' },
+    { id: 'of_zhouyu', name: '周瑜', age: 33, lifespan: 36, faction: 'jungong', office: 'taiwei', wealth: 6, fx: { atkMul: 0.15, armyMorale: 5, diplomacy: 6 }, desc: '攻击力+15%；军心+5；外交+6' },
+    { id: 'of_simayi', name: '司马懿', age: 50, lifespan: 73, faction: 'shoujiu', office: 'taiwei', wealth: 25, fx: { defMul: 0.15, atkMul: 0.08, corruptionDelta: -0.5 }, desc: '防御+15%；攻击力+8%；腐败增长减缓' },
+    { id: 'of_wangmeng', name: '王猛', age: 40, lifespan: 51, faction: 'gaige', office: 'taiwei', wealth: 5, fx: { armyMorale: 8, defMul: 0.10, corruptionDelta: -1 }, desc: '军心+8；防御+10%；腐败每月-1' },
+    { id: 'of_zengguofan', name: '曾国藩', age: 52, lifespan: 62, faction: 'jungong', office: 'taiwei', wealth: 16, fx: { recruitMul: 0.15, armyMorale: 6, defMul: 0.06 }, desc: '征兵+15%；军心+6；防御+6%' },
+    { id: 'of_lusu', name: '鲁肃', age: 38, lifespan: 46, faction: 'gaige', office: 'dahonglu', wealth: 8, fx: { diplomacy: 15, incomeMul: 0.05, prestigeTurn: 0.4 }, desc: '外交+15；收入+5%；威望每月+0.4' },
+    { id: 'of_linxiangru', name: '蔺相如', age: 42, lifespan: 68, faction: 'qingliu', office: 'dahonglu', wealth: 4, fx: { diplomacy: 12, prestigeTurn: 0.6, moraleAdd: 2 }, desc: '外交+12；威望每月+0.6；民心+2' },
+    { id: 'of_lihongzhang', name: '李鸿章', age: 55, lifespan: 78, faction: 'gaige', office: 'dahonglu', wealth: 60, fx: { diplomacy: 10, incomeMul: 0.08, techTurn: 0.8, corruptionDelta: 0.8 }, desc: '外交+10；收入+8%；科技每月+0.8；腐败每月+0.8' },
+    { id: 'of_xuguangqi', name: '徐光启', age: 50, lifespan: 72, faction: 'gaige', office: 'taichang', wealth: 5, fx: { techTurn: 1.5, foodTurn: 80, incomeMul: 0.03 }, desc: '科技每月+1.5；粮草每月+80；收入+3%' },
+    { id: 'of_zhangheng', name: '张衡', age: 40, lifespan: 62, faction: 'qingliu', office: 'taichang', wealth: 3, fx: { techTurn: 2, attraction: 3, moraleAdd: 1 }, desc: '科技每月+2；吸引力+3；民心+1' },
+    { id: 'of_dongzhongshu', name: '董仲舒', age: 48, lifespan: 70, faction: 'shoujiu', office: 'taichang', wealth: 6, fx: { moraleAdd: 5, corruptionDelta: -1, stability: 1 }, desc: '民心+5；腐败每月-1；民变压力减轻' },
+    { id: 'of_wanganshi', name: '王安石', age: 46, lifespan: 66, faction: 'gaige', office: 'chancellor', wealth: 8, fx: { incomeMul: 0.16, recruitMul: 0.08, corruptionDelta: 0.8 }, desc: '收入+16%；征兵+8%；腐败每月+0.8' },
+  ];
+  function scWan(n) { return Math.round(n * 10 * SILVER_SCALE); } // 万两/万石单位换算
+  function scOfficialDef(oid) { return OFFICIAL_ROSTER.find((o) => o.id === oid) || null; }
+  function scInitOfficialState(state) {
+    state.officials = OFFICIAL_ROSTER.map((d) => ({ oid: d.id, name: d.name, age: d.age, lifespan: d.lifespan, faction: d.faction, office: d.office, wealth: d.wealth, fx: Object.assign({}, d.fx), desc: d.desc, alive: true }));
+    state.offices = {}; OFFICE_ORDER.forEach((id) => { state.offices[id] = null; });
+    state.courtFactions = { qingliu: 55, gaige: 45, shoujiu: 45, jungong: 40 };
+    state.corruption = 12; state.armyMorale = 74; state.prisoners = 0;
+    state.cases = []; state.caseSeq = 0;
+    state.rt = state.rt || {};
+    return state;
+  }
+  function scNormalizeOfficialState(data) {
+    if (!Array.isArray(data.officials) || !data.officials.length) return scInitOfficialState(data);
+    data.officials = data.officials.filter((o) => o && scOfficialDef(o.oid)).map((o) => {
+      const d = scOfficialDef(o.oid);
+      return { oid: o.oid, name: d.name, age: Number(o.age) || d.age, lifespan: Number(o.lifespan) || d.lifespan, faction: o.faction || d.faction, office: o.office || d.office, wealth: Number.isFinite(Number(o.wealth)) ? Number(o.wealth) : d.wealth, fx: Object.assign({}, d.fx), desc: d.desc, alive: o.alive !== false };
+    });
+    if (!data.offices || typeof data.offices !== 'object') data.offices = {};
+    const aliveIds = new Set(data.officials.filter((o) => o.alive).map((o) => o.oid));
+    OFFICE_ORDER.forEach((id) => { if (data.offices[id] && !aliveIds.has(data.offices[id])) data.offices[id] = null; if (data.offices[id] === undefined) data.offices[id] = null; });
+    if (!data.courtFactions || typeof data.courtFactions !== 'object') data.courtFactions = { qingliu: 55, gaige: 45, shoujiu: 45, jungong: 40 };
+    COURT_FACTION_ORDER.forEach((k) => { if (typeof data.courtFactions[k] !== 'number') data.courtFactions[k] = 45; });
+    if (typeof data.corruption !== 'number') data.corruption = 12;
+    if (typeof data.armyMorale !== 'number') data.armyMorale = 74;
+    if (typeof data.prisoners !== 'number') data.prisoners = 0;
+    if (!Array.isArray(data.cases)) data.cases = [];
+    if (typeof data.caseSeq !== 'number') data.caseSeq = 0;
+    return data;
+  }
+  function scOfficialById(S, oid) { return S && Array.isArray(S.officials) ? S.officials.find((o) => o.oid === oid) || null : null; }
+  function scOfficialOfOffice(S, officeId) { if (!S || !S.offices) return null; const id = S.offices[officeId]; if (!id) return null; const o = scOfficialById(S, id); return o && o.alive !== false ? o : null; }
+  function scOfficialEffects(S) {
+    const out = { corruptionCap: 100, corruptionDelta: 0, incomeMul: 0, atkMul: 0, defMul: 0, moraleAdd: 0, recruitMul: 0, marchSpeed: 0, ambushChance: 0, techTurn: 0, prestigeTurn: 0, diplomacy: 0, unrestReduce: 0, caseBonus: 0, confiscateBonus: 0, armyMorale: 0, foodTurn: 0, attraction: 0, tradeBonus: 0, stability: 0 };
+    if (!S || !S.offices) return out;
+    for (const oid of OFFICE_ORDER) {
+      const o = scOfficialOfOffice(S, oid); if (!o) continue;
+      const od = OFFICES[oid]; const base = od && od.base ? od.base : {};
+      for (const k of Object.keys(base)) out[k] = (out[k] || 0) + base[k];
+      if (o.office === oid && o.fx) {
+        for (const k of Object.keys(o.fx)) {
+          if (k === 'corruptionCap') out.corruptionCap = Math.min(out.corruptionCap, Number(o.fx[k]));
+          else out[k] = (out[k] || 0) + Number(o.fx[k] || 0);
+        }
+      }
+    }
+    return out;
+  }
+  function scFactionEffects(S) {
+    const f = (S && S.courtFactions) || {}; const out = { corruptionDelta: 0, prestigeTurn: 0, techTurn: 0, incomeMul: 0, armyMorale: 0, atkMul: 0, stability: 0 };
+    if ((f.qingliu || 0) >= 60) { out.corruptionDelta -= 0.5; out.prestigeTurn += 0.5; }
+    if ((f.gaige || 0) >= 60) { out.techTurn += 0.6; out.incomeMul += 0.03; }
+    if ((f.shoujiu || 0) >= 60) { out.stability += 1; out.corruptionDelta += 0.2; }
+    if ((f.jungong || 0) >= 60) { out.armyMorale += 1.5; out.atkMul += 0.03; }
+    return out;
+  }
+  function scEffectiveMorale(S) { return clamp((S.morale || 0) + scOfficialEffects(S).moraleAdd, 0, 100); }
+  function scAssignOfficial(G, officeId, oid) {
+    const S = G.scen; if (!S || S.finished || !OFFICES[officeId]) return false;
+    if (!S.offices) S.offices = {};
+    if (!oid) {
+      const old = scOfficialOfOffice(S, officeId);
+      S.offices[officeId] = null;
+      if (old) { S.courtFactions[old.faction] = clamp((S.courtFactions[old.faction] || 45) - 3, 0, 100); }
+      G.toast(`已免去${OFFICES[officeId].name}之职`);
+      scLog(S, `免去【${old ? old.name : ''}】${OFFICES[officeId].name}之职`);
+      saveAutoScenario(G, S, true); duelAfter(G); return true;
+    }
+    const o = scOfficialById(S, oid); if (!o || o.alive === false) { G.toast('该官员已故，不可授官'); return false; }
+    const prevSame = OFFICE_ORDER.find((k) => S.offices[k] === oid && k !== officeId);
+    if (prevSame) S.offices[prevSame] = null;
+    const old = scOfficialOfOffice(S, officeId); if (old && old.oid !== oid) { S.courtFactions[old.faction] = clamp((S.courtFactions[old.faction] || 45) - 2, 0, 100); }
+    S.offices[officeId] = oid;
+    S.courtFactions[o.faction] = clamp((S.courtFactions[o.faction] || 45) + 4, 0, 100);
+    const active = o.office === officeId;
+    if (active && o.fx.corruptionCap != null) S.corruption = Math.min(Number(S.corruption) || 0, Number(o.fx.corruptionCap));
+    if (typeof scEnforceOfficialCaps === 'function') scEnforceOfficialCaps(S);
+    G.toast(`已任【${o.name}】为${OFFICES[officeId].name}${active ? ' · 特有政略生效' : ' · 才非其位（特效不生效）'}`);
+    scLog(S, `授官：${o.name}任${OFFICES[officeId].name}${active ? '（人岗相适，特有政略生效）' : '（不对口，仅有本职基础）'}`);
+    if (G.playSfx) G.playSfx('select');
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
+  function scConfiscateOfficial(G, oid) {
+    const S = G.scen; if (!S || S.finished) return { ok: false };
+    const o = scOfficialById(S, oid); if (!o || o.alive === false) { G.toast('该官员已故或已抄没'); return { ok: false }; }
+    const eff = scOfficialEffects(S);
+    const assigned = OFFICE_ORDER.find((k) => S.offices && S.offices[k] === oid);
+    if (assigned) S.offices[assigned] = null;
+    const gain = Math.round(Math.max(0, Number(o.wealth) || 0) * 10000 * (1 + (eff.confiscateBonus || 0)) * rand(0.85, 1.15));
+    S.gold += gain;
+    const cut = 8 + (o.wealth >= 40 ? 8 : 0);
+    S.corruption = Math.max(0, (Number(S.corruption) || 0) - cut);
+    const fac = o.faction;
+    if (fac && S.courtFactions) S.courtFactions[fac] = clamp((S.courtFactions[fac] || 45) - (o.wealth >= 40 ? 14 : 8), 0, 100);
+    if (o.wealth < 10) { S.morale = clamp(S.morale - 3, 0, 100); S.prestige = clamp(S.prestige - 3, 0, 100); }
+    else { S.morale = clamp(S.morale + 2, 0, 100); S.prestige = clamp(S.prestige + 2, 0, 100); }
+    o.alive = false; o.wealth = 0; o.deadReason = '抄家';
+    const fn = (COURT_FACTIONS[fac] || {}).name || '朝野';
+    scLog(S, `抄没【${o.name}】家产，得银 ${fmtSilver(gain)}；百官震肃，腐败 -${cut}，${fn}支持下降`);
+    G.toast(`抄没【${o.name}】家产：白银 +${fmtSilver(gain)} · 腐败 -${cut}`);
+    if (G.playSfx) G.playSfx('policy'); scFxBurst(G, C.gold);
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return { ok: true, gain, corruptionCut: cut };
+  }
+  function scEnforceOfficialCaps(S) {
+    if (!S || typeof S.corruption !== 'number') return;
+    const eff = scOfficialEffects(S);
+    if (eff.corruptionCap < 100) S.corruption = Math.min(S.corruption, eff.corruptionCap);
+    S.corruption = clamp(S.corruption, 0, 100);
+  }
+  function scYearlyOfficials(G, S) {
+    if (!S || !Array.isArray(S.officials)) return [];
+    const deaths = [];
+    for (const o of S.officials) {
+      if (o.alive === false) continue;
+      o.age = (Number(o.age) || 30) + 1;
+      if (o.age >= (Number(o.lifespan) || 70)) {
+        o.alive = false; o.deadReason = '病逝';
+        OFFICE_ORDER.forEach((oid) => { if (S.offices && S.offices[oid] === o.oid) S.offices[oid] = null; });
+        deaths.push(`${o.name}（${o.age}岁）`);
+        scLog(S, `【${o.name}】积劳成疾，病逝于任上，享年 ${o.age} 岁`);
+      }
+    }
+    if (deaths.length && G && G.toast) G.toast(`官员逝世：${deaths.join('、')}；其职已空悬，请另择贤能`);
+    if (deaths.length) scEnforceOfficialCaps(S);
+    return deaths;
+  }
+  // ----- 案件审理 -----
+  const CASE_TEMPLATES = [
+    { kind: 'embezzle', title: '贪墨大案', who: true, desc: '御史台风闻奏事：{who}涉嫌侵吞赈银、卖官鬻爵，朝野哗然。', options: [
+      { label: '严查抄没', desc: '抄没家产，腐败-10，威望+4，民心+3，其派别不满', key: 'harsh' },
+      { label: '罚俸警告', desc: '罚银30万两，腐败+2', key: 'fine' },
+      { label: '从轻发落', desc: '其派别支持+6，民心-2，威望-2', key: 'soft' },
+    ] },
+    { kind: 'murder', title: '地方命案', who: false, desc: '{region}发生命案，苦主击鼓鸣冤，案情牵涉地方豪强。', options: [
+      { label: '严惩凶手', desc: '民心+4，威望+2，腐败-2', key: 'harsh' },
+      { label: '抚恤苦主', desc: '耗银15万两，民心+3', key: 'relief' },
+      { label: '压案不理', desc: '民心-3，腐败+3', key: 'ignore' },
+    ] },
+    { kind: 'bandit', title: '盗匪横行', who: false, desc: '{region}盗匪啸聚山林，商旅断绝，百姓惶恐。', options: [
+      { label: '发兵清剿', desc: '耗银20万两，民心+3，军心+2', key: 'harsh' },
+      { label: '招安纳降', desc: '得兵2万，民心-1，军心+1', key: 'amnesty' },
+      { label: '听之任之', desc: '民心-3，腐败+2', key: 'ignore' },
+    ] },
+    { kind: 'land', title: '田产纠纷', who: false, desc: '{region}豪强兼并田产，小民失地流离，讼至官府。', options: [
+      { label: '抑强扶弱', desc: '民心+5，守旧派-4，腐败-2', key: 'harsh' },
+      { label: '居中调解', desc: '民心+1', key: 'relief' },
+      { label: '偏袒豪强', desc: '白银+25万两，民心-4', key: 'ignore' },
+    ] },
+    { kind: 'exam', title: '科场舞弊', who: false, desc: '今科取士曝出舞弊丑闻，士林物议沸腾。', options: [
+      { label: '彻查重考', desc: '科技+3，清流+6，守旧-4，腐败-3', key: 'harsh' },
+      { label: '增额补录', desc: '耗银20万两，吸引力+4', key: 'relief' },
+      { label: '压下此案', desc: '威望-3，腐败+2，清流-4', key: 'ignore' },
+    ] },
+    { kind: 'rebel', title: '谋逆密案', who: true, desc: '密奏：{who}私结党羽、图谋不轨，证据尚待核实。', options: [
+      { label: '株连彻查', desc: '威望+3，腐败-2，其派别-10，军心-2', key: 'harsh' },
+      { label: '宽宥安抚', desc: '民心+3，清流+5，威望-1', key: 'relief' },
+      { label: '贬谪流放', desc: '军心+2，其派别-3', key: 'soft' },
+    ] },
+  ];
+  function scSpawnCase(G, S, force) {
+    if (!S || S.finished) return null;
+    if (!Array.isArray(S.cases)) S.cases = [];
+    if (!force && S.cases.length >= 4) return null;
+    const alive = Array.isArray(S.officials) ? S.officials.filter((o) => o.alive !== false) : [];
+    const cand = CASE_TEMPLATES.filter((t) => !t.who || alive.length > 0);
+    if (!cand.length) return null;
+    const tpl = pick(cand);
+    const reg = pick(REGIONS);
+    const acc = tpl.who ? pick(alive) : null;
+    const who = acc ? `${acc.name}（${(OFFICES[acc.office] || {}).name || '朝臣'}出身）` : '某官员';
+    const desc = tpl.desc.replace('{who}', who).replace('{region}', reg.name);
+    S.caseSeq = (S.caseSeq || 0) + 1;
+    const c = { id: S.caseSeq, kind: tpl.kind, title: tpl.title, desc, region: reg.name, accused: acc ? acc.oid : null, options: tpl.options.map((o) => ({ label: o.label, desc: o.desc, key: o.key })), date: scDateStr(S) };
+    S.cases.push(c);
+    if (G) { scLog(S, `新案待审：${c.title}（${reg.name}）`); if (G.toast && !G.modal) G.toast(`新案待审：${c.title} · 在「国家 · 政治」中审理`); }
+    return c;
+  }
+  function scApplyCaseOption(G, caseId, idx) {
+    const S = G.scen; if (!S || !Array.isArray(S.cases)) return false;
+    const ci = S.cases.findIndex((c) => c.id === caseId); if (ci < 0) return false;
+    const c = S.cases[ci]; const opt = c.options[idx]; if (!opt) return false;
+    const o = c.accused ? scOfficialById(S, c.accused) : null;
+    const fac = o ? o.faction : null;
+    const adjF = (k, d) => { if (k && S.courtFactions) S.courtFactions[k] = clamp((S.courtFactions[k] || 45) + d, 0, 100); };
+    const rel = (k, d) => { S[k] = clamp((Number(S[k]) || 0) + d, 0, 100); };
+    let msg = '';
+    if (c.kind === 'embezzle') {
+      if (opt.key === 'harsh') {
+        let gain = scWan(10);
+        if (o && o.alive !== false) { gain = scWan(Math.max(1, o.wealth || 3)); S.gold += gain; o.alive = false; o.wealth = 0; const off = OFFICE_ORDER.find((k) => S.offices && S.offices[k] === o.oid); if (off) S.offices[off] = null; adjF(fac, -8); }
+        S.gold += 0; S.corruption = Math.max(0, (Number(S.corruption) || 0) - 10); rel('prestige', 4); rel('morale', 3);
+        msg = `严查抄没，追赃得银 ${fmtSilver(gain)}，腐败 -10`;
+      } else if (opt.key === 'fine') {
+        S.gold += scWan(30); S.corruption = clamp((Number(S.corruption) || 0) + 2, 0, 100);
+        msg = '罚俸警告，入库白银 30.0万两';
+      } else {
+        adjF(fac, 6); rel('morale', -2); rel('prestige', -2);
+        msg = '从轻发落，其派系感念';
+      }
+    } else if (c.kind === 'murder') {
+      if (opt.key === 'harsh') { rel('morale', 4); rel('prestige', 2); S.corruption = Math.max(0, (Number(S.corruption) || 0) - 2); msg = '严惩凶手，民心大快'; }
+      else if (opt.key === 'relief') { const cost = scWan(15); if (S.gold < cost) { G.toast(`府库不足 ${fmtSilver(cost)}`); return false; } S.gold -= cost; rel('morale', 3); msg = '抚恤苦主，民心 +3'; }
+      else { rel('morale', -3); S.corruption = clamp((Number(S.corruption) || 0) + 3, 0, 100); msg = '压案不理，民怨渐生'; }
+    } else if (c.kind === 'bandit') {
+      if (opt.key === 'harsh') { const cost = scWan(20); if (S.gold < cost) { G.toast(`府库不足 ${fmtSilver(cost)}`); return false; } S.gold -= cost; rel('morale', 3); rel('armyMorale', 2); msg = '发兵清剿，盗匪平息'; }
+      else if (opt.key === 'amnesty') { S.regions[S.selected] && S.regions[S.selected].owner === 'p' ? (S.regions[S.selected].troops += 20 * TROOP_SCALE) : scAddTroops(S, 20 * TROOP_SCALE); rel('morale', -1); rel('armyMorale', 1); msg = '招安纳降，得兵 2.0万'; }
+      else { rel('morale', -3); S.corruption = clamp((Number(S.corruption) || 0) + 2, 0, 100); msg = '听之任之，盗匪坐大'; }
+    } else if (c.kind === 'land') {
+      if (opt.key === 'harsh') { rel('morale', 5); adjF('shoujiu', -4); S.corruption = Math.max(0, (Number(S.corruption) || 0) - 2); msg = '抑强扶弱，小民称颂'; }
+      else if (opt.key === 'relief') { rel('morale', 1); msg = '居中调解，田产暂安'; }
+      else { S.gold += scWan(25); rel('morale', -4); msg = '偏袒豪强，得银 25.0万两'; }
+    } else if (c.kind === 'exam') {
+      if (opt.key === 'harsh') { S.tech = clamp((S.tech || 0) + 3, 0, 100); adjF('qingliu', 6); adjF('shoujiu', -4); S.corruption = Math.max(0, (Number(S.corruption) || 0) - 3); msg = '彻查重考，士林称快，科技 +3'; }
+      else if (opt.key === 'relief') { const cost = scWan(20); if (S.gold < cost) { G.toast(`府库不足 ${fmtSilver(cost)}`); return false; } S.gold -= cost; rel('attraction', 4); msg = '增额补录，寒门感念'; }
+      else { rel('prestige', -3); S.corruption = clamp((Number(S.corruption) || 0) + 2, 0, 100); adjF('qingliu', -4); msg = '压下此案，物议沸腾'; }
+    } else if (c.kind === 'rebel') {
+      if (opt.key === 'harsh') { rel('prestige', 3); S.corruption = Math.max(0, (Number(S.corruption) || 0) - 2); adjF(fac, -10); rel('armyMorale', -2); if (o && o.alive !== false) { o.alive = false; const off = OFFICE_ORDER.find((k) => S.offices && S.offices[k] === o.oid); if (off) S.offices[off] = null; } msg = '株连彻查，朝堂震肃'; }
+      else if (opt.key === 'relief') { rel('morale', 3); adjF('qingliu', 5); rel('prestige', -1); msg = '宽宥安抚，人心稍定'; }
+      else { rel('armyMorale', 2); adjF(fac, -3); msg = '贬谪流放，以观后效'; }
+    }
+    S.cases.splice(ci, 1);
+    if (c.kind === 'rebel' && o && o.alive === false) { /* 已革职 */ }
+    scEnforceOfficialCaps(S);
+    scLog(S, `审理【${c.title}】：${opt.label} → ${msg}`);
+    G.toast(`审理【${c.title}】：${msg}`);
+    if (G.playSfx) G.playSfx('select');
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
+  // ----- 天灾人祸 -----
+  const CALAMITY_TEMPLATES = [
+    { kind: 'flood', title: '水患 · 河决', desc: '{region}连日暴雨，大河决口，良田村舍尽成泽国。', base: { foodPct: -0.22, morale: -5, unrest: 10 }, cost: { silver: 25, food: 8 }, reliefLabel: '开仓赈灾', skipLabel: '听天由命' },
+    { kind: 'drought', title: '旱灾 · 赤地', desc: '{region}久旱不雨，赤地千里，禾苗枯焦。', base: { foodPct: -0.18, morale: -4, unrest: 8 }, cost: { silver: 20, food: 5 }, reliefLabel: '开仓赈灾', skipLabel: '听天由命' },
+    { kind: 'locust', title: '蝗灾 · 蔽日', desc: '{region}蝗蝻蔽日，所过之处颗粒无收。', base: { foodPct: -0.28, morale: -5, unrest: 6 }, cost: { silver: 18, food: 5 }, reliefLabel: '捕蝗赈济', skipLabel: '听天由命' },
+    { kind: 'quake', title: '地震 · 地动', desc: '{region}地动山摇，城垣倾颓，屋舍倒塌。', base: { silverLoss: 20, morale: -6, prestige: -2, unrest: 10, regionTroopLoss: 0.05 }, cost: { silver: 30 }, reliefLabel: '拨帑重建', skipLabel: '暂缓重建' },
+    { kind: 'plague', title: '瘟疫 · 时疫', desc: '{region}时疫流行，军民染病者众。', base: { regionTroopLoss: 0.06, armyMorale: -4, morale: -5, unrest: 6 }, cost: { silver: 28, food: 6 }, reliefLabel: '遣医赈药', skipLabel: '封锁疫区' },
+    { kind: 'mutiny', title: '人祸 · 兵变', desc: '{region}戍卒因粮饷不继哗变，劫掠乡里。', base: { regionTroopLoss: 0.08, armyMorale: -6, unrest: 12, morale: -3 }, cost: { silver: 20 }, reliefLabel: '发饷安抚', skipLabel: '发兵弹压' },
+    { kind: 'corrupt', title: '人祸 · 贪墨案发', desc: '{region}官吏侵吞库银，账册亏空，民怨沸腾。', base: { corruption: 10, silverLoss: 15, morale: -4, prestige: -2 }, cost: {}, reliefLabel: '彻查追赃', skipLabel: '息事宁人' },
+    { kind: 'fire', title: '火灾 · 回禄', desc: '{region}官仓失火，粮秣钱帛付之一炬。', base: { silverLoss: 10, foodPct: -0.10, morale: -3 }, cost: { silver: 15 }, reliefLabel: '赈济灾民', skipLabel: '听天由命' },
+  ];
+  function scTriggerCalamity(G, S) {
+    if (!S || S.finished) return null;
+    const own = REGIONS.filter((r) => S.regions[r.id].owner === 'p');
+    if (!own.length) return null;
+    const tpl = pick(CALAMITY_TEMPLATES); const reg = pick(own);
+    const cal = { kind: tpl.kind, title: tpl.title, desc: tpl.desc.replace('{region}', reg.name), regionId: reg.id, regionName: reg.name, base: Object.assign({}, tpl.base), cost: Object.assign({}, tpl.cost || {}), reliefLabel: tpl.reliefLabel, skipLabel: tpl.skipLabel };
+    G.modal = { t: 'calamity', cal };
+    scLog(S, `天灾人祸：${cal.title}（${reg.name}）`);
+    if (G.playSfx) G.playSfx('lost');
+    return cal;
+  }
+  function scCanRelieveCalamity(S, cal) {
+    const c = cal.cost || {};
+    return S.gold >= scWan(c.silver || 0) && S.food >= Math.round((c.food || 0) * 10 * FOOD_SCALE);
+  }
+  function scResolveCalamity(G, relieve) {
+    const m = G.modal; if (!m || m.t !== 'calamity' || !G.scen) return false;
+    const S = G.scen; const cal = m.cal; if (!cal) return false;
+    if (relieve && !scCanRelieveCalamity(S, cal)) { G.toast('国库银粮不足，无法赈济'); return false; }
+    const cost = cal.cost || {};
+    if (relieve) { S.gold -= scWan(cost.silver || 0); S.food -= Math.round((cost.food || 0) * 10 * FOOD_SCALE); }
+    const f = relieve ? 0.35 : 1; const b = cal.base || {};
+    if (b.foodPct) S.food = Math.max(0, Math.round(S.food * (1 + b.foodPct * f)));
+    if (b.silverLoss) S.gold = Math.max(0, S.gold - scWan((b.silverLoss || 0) * f));
+    if (b.morale) S.morale = clamp(S.morale + b.morale * f + (relieve ? 2 : 0), 0, 100);
+    if (b.prestige) S.prestige = clamp(S.prestige + b.prestige * f + (relieve ? 2 : -1), 0, 100);
+    if (b.corruption) S.corruption = clamp((S.corruption || 0) + b.corruption * f, 0, 100);
+    if (b.armyMorale) S.armyMorale = clamp((S.armyMorale || 0) + b.armyMorale * f, 0, 100);
+    const reg = S.regions && S.regions[cal.regionId];
+    if (reg) {
+      if (b.unrest) reg.unrest = clamp((reg.unrest || 0) + b.unrest * f, 0, 100);
+      if (b.regionTroopLoss) reg.troops = Math.max(2 * TROOP_SCALE, reg.troops * (1 - b.regionTroopLoss * f));
+    }
+    if (b.regionTroopLoss) {
+      for (let i = 0; i < CITIES.length; i += 1) if (scCityOwner(S, i) === 'p' && REGIONS[CITIES[i][2]].id === cal.regionId) S.cGar[i] = Math.max(2 * TROOP_SCALE, Math.round((S.cGar[i] || 0) * (1 - b.regionTroopLoss * f * 0.5)));
+    }
+    scEnforceOfficialCaps(S);
+    scPushMapFx(G, { type: 'region', regionId: cal.regionId, dur: 1.7, color: relieve ? '#b8862b' : '#8a5a4a', label: `${cal.regionName}${relieve ? '赈灾' : '受灾'}`, win: relieve });
+    scLog(S, `${cal.title}（${cal.regionName}）：${relieve ? '朝廷赈济，损失大减' : '未及赈济，百姓流离'}`);
+    G.toast(`${cal.title} · ${cal.regionName}：${relieve ? '赈灾得力，民心稍安' : '灾情蔓延，民心受损'}`);
+    G.modal = null;
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
+  // ----- 俘虏 / 军心 / 腐败 / 剿获 / 前后夹击 / 山脉 / 偷袭 / 对战画面 -----
+  const SNEAK_MAX_TROOPS = 50 * TROOP_SCALE;
+  const MARCH_SPEED_MUL = 1.35;
+  const MOUNTAIN_CROSSINGS = [
+    { a: 'bashu', b: 'guanzhong', name: '秦岭栈道', loss: 0.06 },
+    { a: 'bashu', b: 'longyou', name: '岷山', loss: 0.06 },
+    { a: 'guanzhong', b: 'longyou', name: '陇山', loss: 0.04 },
+    { a: 'zhongyuan', b: 'guanzhong', name: '崤山', loss: 0.04 },
+    { a: 'hebei', b: 'zhongyuan', name: '太行山', loss: 0.04 },
+    { a: 'jingchu', b: 'bashu', name: '巫山', loss: 0.05 },
+    { a: 'jingchu', b: 'lingnan', name: '南岭', loss: 0.05 },
+    { a: 'jiangdong', b: 'lingnan', name: '武夷山', loss: 0.04 },
+    { a: 'hebei', b: 'liaodong', name: '燕山', loss: 0.05 },
+  ];
+  function scMountainCross(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return null;
+    return MOUNTAIN_CROSSINGS.find((x) => (x.a === fromId && x.b === toId) || (x.a === toId && x.b === fromId)) || null;
+  }
+  function scFindPincerPartner(S, fromId, toId, mode) {
+    if (!S) return null;
+    if (mode === 'region') {
+      let best = null;
+      for (const r of REGIONS) {
+        const id = r.id; if (id === fromId) continue;
+        const reg = S.regions[id]; if (!reg || reg.owner !== 'p') continue;
+        if (!(ADJ[id] || []).includes(toId)) continue;
+        const avail = Math.floor(reg.troops - 2 * TROOP_SCALE); if (avail <= 0) continue;
+        const take = Math.floor(Math.min(avail, reg.troops * 0.35, 30 * TROOP_SCALE));
+        if (take > 0 && (!best || take > best.troops)) best = { kind: 'region', id, name: REGION_BY_ID[id].name, troops: take };
+      }
+      return best;
+    }
+    const adj = cityAdj(); let best = null;
+    for (let k = 0; k < CITIES.length; k += 1) {
+      if (k === fromId || scCityOwner(S, k) !== 'p') continue;
+      if (!adj[k] || !adj[k].includes(toId)) continue;
+      const gar = S.cGar[k] || 0; const avail = gar - 2 * TROOP_SCALE; if (avail <= 0) continue;
+      const take = Math.floor(Math.min(avail, gar * 0.35, 20 * TROOP_SCALE));
+      if (take > 0 && (!best || take > best.troops)) best = { kind: 'city', id: k, name: CITIES[k][0], troops: take };
+    }
+    return best;
+  }
+  function scInvestTech(G) {
+    const S = G.scen; if (!S || S.finished) return false;
+    const cost = scWan(40);
+    if (S.gold < cost) { G.toast(`投入科研需白银 ${fmtSilver(cost)}，国库不足`); return false; }
+    S.gold -= cost; S.tech = clamp((S.tech || 0) + 3, 0, 100);
+    scLog(S, `投入科研，兴学育才：科技 +3（耗银 ${fmtSilver(cost)}）`);
+    G.toast('投入科研：科技 +3');
+    if (G.playSfx) G.playSfx('select');
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
+  function scAddPrisoners(S, n) {
+    if (!S) return 0;
+    const add = Math.max(0, Math.round(Number(n) || 0));
+    S.prisoners = Math.max(0, Math.round(Number(S.prisoners) || 0) + add);
+    return add;
+  }
+  function scRecruitPrisoners(G) {
+    const S = G.scen; if (!S || S.finished) return false;
+    const have = Math.max(0, Math.round(S.prisoners || 0));
+    if (have <= 0) { G.toast('军中没有俘虏'); return false; }
+    const n = Math.max(1, Math.floor(have * 0.5)); const costF = n;
+    if (S.food < costF) { G.toast(`招降俘虏需粮草 ${fmtFood(costF)}，粮草不足`); return false; }
+    S.food -= costF; S.prisoners = have - n; scAddTroops(S, n); S.armyMorale = clamp((S.armyMorale || 0) + 1, 0, 100);
+    scLog(S, `招降俘虏 ${fmtTroops(n)} 人编入行伍（耗粮 ${fmtFood(costF)}），军心 +1`);
+    G.toast(`招降俘虏 ${fmtTroops(n)} 人！`);
+    if (G.playSfx) G.playSfx('recruit');
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
+  function scRansomPrisoners(G) {
+    const S = G.scen; if (!S || S.finished) return false;
+    const n = Math.max(0, Math.round(S.prisoners || 0));
+    if (n <= 0) { G.toast('军中没有俘虏'); return false; }
+    const gain = Math.round(n * 30);
+    S.gold += gain; S.prisoners = 0; S.prestige = clamp((S.prestige || 0) - 1, 0, 100);
+    scLog(S, `赎卖俘虏 ${fmtTroops(n)} 人，得银 ${fmtSilver(gain)}，威望 -1`);
+    G.toast(`赎卖俘虏得银 ${fmtSilver(gain)}`);
+    if (G.playSfx) G.playSfx('select');
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
+  function scReleasePrisoners(G) {
+    const S = G.scen; if (!S || S.finished) return false;
+    const n = Math.max(0, Math.round(S.prisoners || 0));
+    if (n <= 0) { G.toast('军中没有俘虏'); return false; }
+    S.prisoners = 0; S.prestige = clamp((S.prestige || 0) + 3, 0, 100); S.morale = clamp((S.morale || 0) + 2, 0, 100);
+    scLog(S, `释放俘虏 ${fmtTroops(n)} 人，四方称颂仁义：威望 +3，民心 +2`);
+    G.toast('释放全部俘虏，仁义之名远播（威望 +3，民心 +2）');
+    if (G.playSfx) G.playSfx('heal');
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
+  function scLootCity(S, ci, defGar) {
+    const c = CITIES[ci]; const pop = c[5] || 0; const flag = c[7] ? 1 : 0;
+    const silver = scWan(4 + pop / 1e6 * 0.5 + flag * 6 + ((defGar || 0) / TROOP_SCALE) * 0.02);
+    const food = Math.round((6 + pop / 1e6 * 0.4 + flag * 4) * 10 * FOOD_SCALE);
+    const prisoners = Math.max(500, Math.round((defGar || 0) * 0.18 + pop / 1e5 * 20));
+    S.gold += silver; S.food += food; scAddPrisoners(S, prisoners);
+    return { silver, food, prisoners };
+  }
+  function scLootRegion(S, rid, defTroops) {
+    const ri = REGIONS.findIndex((r) => r.id === rid); const ids = CITY_BY_REGION[ri] || [];
+    let silver = 0; let food = 0; let prisoners = 0;
+    for (const ci of ids) {
+      const c = CITIES[ci]; const pop = c[5] || 0; const flag = c[7] ? 1 : 0;
+      silver += scWan(2 + pop / 1e6 * 0.35 + flag * 4); food += Math.round((3 + pop / 1e6 * 0.25 + flag * 2) * 10 * FOOD_SCALE); prisoners += Math.max(200, Math.round(pop / 1e5 * 12));
+    }
+    prisoners += Math.max(0, Math.round((defTroops || 0) * 0.12));
+    S.gold += silver; S.food += food; scAddPrisoners(S, prisoners);
+    return { silver, food, prisoners };
+  }
+  function scMonthlyDesertion(G, S) {
+    const am = Number(S.armyMorale) || 0;
+    if (am >= 50) { S.lastDesertion = 0; return 0; }
+    let total = scTotalTroops(S);
+    for (let i = 0; i < CITIES.length; i += 1) if (scCityOwner(S, i) === 'p') total += S.cGar[i] || 0;
+    if (total <= 0) { S.lastDesertion = 0; return 0; }
+    const rate = clamp((50 - am) * 0.0009, 0, 0.06);
+    const deserters = Math.round(total * rate);
+    if (deserters <= 0) { S.lastDesertion = 0; return 0; }
+    for (const r of REGIONS) {
+      const reg = S.regions[r.id]; if (!reg || reg.owner !== 'p') continue;
+      reg.troops = Math.max(2 * TROOP_SCALE, Math.round(reg.troops * (1 - rate)));
+    }
+    for (let i = 0; i < CITIES.length; i += 1) if (scCityOwner(S, i) === 'p') S.cGar[i] = Math.max(2 * TROOP_SCALE, Math.round((S.cGar[i] || 0) * (1 - rate * 0.6)));
+    S.lastDesertion = deserters;
+    scLog(S, `军心低落（${Math.round(am)}），军中逃兵 ${fmtTroops(deserters)} 人`);
+    if (G && G.toast && deserters >= 1000) G.toast(`军心涣散，逃兵 ${fmtTroops(deserters)} 人！`);
+    return deserters;
+  }
+  function scCourtMonthlyTick(S) {
+    if (!S) return;
+    const eff = scOfficialEffects(S); const fe = scFactionEffects(S);
+    const baseCorr = 0.8 + (S.courtFactions && (S.courtFactions.shoujiu || 0) > 75 ? 0.5 : 0);
+    S.corruption = clamp((Number(S.corruption) || 0) + (baseCorr + eff.corruptionDelta + fe.corruptionDelta + (S.gold < 0 ? 1 : 0)) / 10, 0, 100);
+    if (eff.corruptionCap < 100) S.corruption = Math.min(S.corruption, eff.corruptionCap);
+    const amDrift = (S.food > 0 ? 0.5 : -4) + (scEffectiveMorale(S) - 50) * 0.02 + (S.food < 0 ? -3 : 0) + eff.armyMorale + fe.armyMorale - ((S.corruption || 0) > 60 ? 0.6 : 0);
+    S.armyMorale = clamp((Number(S.armyMorale) || 0) + amDrift / 10, 0, 100);
+    if (Array.isArray(S.officials)) for (const o of S.officials) {
+      if (o.alive === false) continue;
+      const inOffice = OFFICE_ORDER.some((k) => S.offices && S.offices[k] === o.oid);
+      if (inOffice) o.wealth = Math.round(((Number(o.wealth) || 0) + 0.03 + (S.corruption || 0) * 0.001) * 100) / 100;
+    }
+  }
+  // 对战画面队列：武将/州域/城池战斗先进入演出，结束再结算
+  function scBattleSideName(S, owner) {
+    if (owner === 'p') return (S && S.playerName) || '我军';
+    if (!owner || owner === 'neutral') return '中立';
+    const f = S && S.factions && S.factions[owner];
+    return f ? f.name : String(owner);
+  }
+  function scInvolvesPlayer(S, m) {
+    if (!S || !m) return false;
+    if (m.side === 'p') return true;
+    if (m.kind === 'city') return scCityOwner(S, m.toCity) === 'p';
+    return !!(S.regions[m.toId] && S.regions[m.toId].owner === 'p');
+  }
+  function scStartNextBattle(G) {
+    if (G.battleAnim || (G.modal && G.modal.t !== 'info')) return;
+    if (!Array.isArray(G.battleQueue) || !G.battleQueue.length) return;
+    const item = G.battleQueue.shift(); const m = item && item.m; const S = G.scen;
+    if (!S || !m || S.finished) { scStartNextBattle(G); return; }
+    const side = m.side;
+    let defOwner = 'p'; let defTroops = 0; let title = ''; let terrain = '平原';
+    if (m.kind === 'city') {
+      const from = CITIES[m.fromCity]; const to = CITIES[m.toCity];
+      defOwner = scCityOwner(S, m.toCity) || 'neutral'; defTroops = Math.round(S.cGar[m.toCity] || 0);
+      title = `攻城战 · ${from[0]} → ${to[0]}`; terrain = m.mountainName ? `山地 · ${m.mountainName}` : '城下原野';
+    } else {
+      const fr = REGION_BY_ID[m.fromId]; const to = REGION_BY_ID[m.toId];
+      defOwner = (S.regions[m.toId] && S.regions[m.toId].owner) || 'neutral'; defTroops = Math.round((S.regions[m.toId] && S.regions[m.toId].troops) || 0);
+      title = `州域决战 · ${fr.name} → ${to.name}`; terrain = m.mountainName ? `山地 · ${m.mountainName}` : '旷野';
+    }
+    const attTroops = Math.round(m.troops + (m.pincer ? m.pincer.troops : 0));
+    const attGen = m.fromCity != null ? scGeneralAtCity(S, m.fromCity) : scGeneralAtRegion(S, m.fromId);
+    const defGen = m.kind === 'city' ? scGeneralAtCity(S, m.toCity) : scGeneralAtRegion(S, m.toId);
+    const stratName = m.opts && m.opts.surprise ? '偷袭' : ((m.opts && m.opts.stratName) || '正攻');
+    G.battleAnim = {
+      t: 0, dur: 2.8, title, attName: scBattleSideName(S, side), defName: scBattleSideName(S, defOwner),
+      attTroops, defTroops, attColor: scFactionTint(side), defColor: scFactionTint(defOwner),
+      terrain, stratName, attGen: attGen ? attGen.name : '', defGen: defGen ? defGen.name : '', pincer: !!m.pincer,
+      m, S,
+    };
+    if (G.playSfx) G.playSfx('attack');
+  }
+  function scQueueBattle(G, S, m) {
+    if (!Array.isArray(G.battleQueue)) G.battleQueue = [];
+    G.battleQueue.push({ m });
+    scStartNextBattle(G);
+  }
   // ===== 城内动画/地图动效队列 & 城市调兵 =====
   function scPushMapFx(G, fx) {
     if (!G || !fx) return;
@@ -3251,7 +3801,7 @@
   }
   function scAction(G, type) {
     const S = G.scen;
-    if (!S || S.finished || G.modal) return;
+    if (!S || S.finished || (G.modal && G.modal.t !== 'country')) return;
     if (!duelGuard(G, S)) return;
     if (!S.onceActs) S.onceActs = { farm: false, trade: false };
     if (type === 'farm') {
@@ -3303,10 +3853,18 @@
       scLog(S, `安抚百姓，民心 +6，所选地域民变 -24`);
       G.toast('安抚：民心 +6，民变大减');
       if (G.playSfx) G.playSfx('heal');
+    } else if (type === 'country') {
+      G.modal = { t: 'country', open: null, wantOpen: null, _openAnim: 0, polPage: 0 };
+      return;
+    } else if (type === 'countryDip') {
+      G.modal = { t: 'country', open: 'diplo', wantOpen: 'diplo', _openAnim: 0, polPage: 0 };
+      return;
     } else if (type === 'policy') {
-      G.modal = { t: 'policy', page: 0 };
+      G.modal = { t: 'country', open: 'policy', wantOpen: 'policy', _openAnim: 0, polPage: 0 };
+      return;
     } else if (type === 'diplo') {
-      G.modal = { t: 'diplo', page: 0 };
+      G.modal = { t: 'country', open: 'diplo', wantOpen: 'diplo', _openAnim: 0, polPage: 0 };
+      return;
     } else if (type === 'bridge' || type === 'barracks' || type === 'supply') {
       scBuild(G, type);
     } else if (type === 'end') {
@@ -3344,7 +3902,8 @@
     const attDef = REGION_BY_ID[fromId]; const defReg = REGION_BY_ID[toId];
     atkBonus *= 1 + from.bridge * (isPlayer ? 0.03 : 0.015) + from.supply * (isPlayer ? 0.04 : 0.02) + from.barracks * 0.02;
     if (isPlayer) atkBonus *= 1 + S.tech / 320 + S.influence / 600 + S.prestige / 450;
-    if (isPlayer) atkBonus *= 1 + scGeneralRegionBonus(S, fromId).atk;
+    if (isPlayer) atkBonus *= 1 + scGeneralRegionBonus(S, fromId).atk + (scOfficialEffects(S).atkMul || 0) + (scFactionEffects(S).atkMul || 0);
+    if (opts.pincer) atkBonus *= 1.15;
     if (opts.surprise) atkBonus *= 1.36;
     if (opts.stratMul) atkBonus *= opts.stratMul;
     if (isPlayer && S.mod.stratMul && opts.stratMul) atkBonus *= 1 + S.mod.stratMul;
@@ -3355,7 +3914,7 @@
     const defOwner = to.owner;
     let defBonus = defOwner === 'p' ? 1 + S.mod.def : 1.05;
     defBonus *= 1 + to.barracks * 0.08 + (to.supply > 0 ? 0.03 : 0);
-    if (defOwner === 'p') defBonus *= 1 + scProtectorateDef(S, toId) + scGeneralRegionBonus(S, toId).def;
+    if (defOwner === 'p') defBonus *= 1 + scProtectorateDef(S, toId) + scGeneralRegionBonus(S, toId).def + (scOfficialEffects(S).defMul || 0);
     if (defOwner === 'p' && isPlayer === false) {
       const allies = Object.keys(S.relations || {}).filter((f) => S.relations[f].status === 'ally').length;
       defBonus *= 1 + Math.min(0.3, allies * 0.07);
@@ -3367,15 +3926,17 @@
     if (atkPower > defPower) {
       const loss = Math.round(attTroops * (defPower / (atkPower + defPower)) * 0.72);
       const remain = Math.max(8 * TROOP_SCALE, Math.round(attTroops - loss));
+      const defBefore = Math.round(to.troops);
+      const captured = Math.round(defBefore * 0.18);
       const riT = REGIONS.findIndex((r) => r.id === toId);
       if (riT >= 0) scPushRegionTerrAnim(S, riT, sideOwner, { dur: 1.05, waveSpan: 0.32 });
       to.owner = sideOwner; to.troops = remain; scSyncRegionCities(S, toId, sideOwner);
-      return { win: true, attTroops, attLoss: loss, remain, prevDef: Math.round(defPower), ratio, crossRiver };
+      return { win: true, attTroops, attLoss: loss, remain, prevDef: Math.round(defPower), ratio, crossRiver, defBefore, captured };
     }
     const r2 = Math.max(0.3, atkPower / Math.max(1, defPower));
     const defLoss = Math.min(Math.max(0, to.troops - 4 * TROOP_SCALE), Math.round(to.troops * 0.32 * r2));
     to.troops = Math.max(4 * TROOP_SCALE, to.troops - defLoss);
-    return { win: false, attTroops, attLoss: Math.round(attTroops * 0.62), defLoss, ratio, crossRiver };
+    return { win: false, attTroops, attLoss: Math.round(attTroops * 0.62), defLoss, ratio, crossRiver, defBefore: Math.round(to.troops) };
   }
   function judgeStratagem(S, res, opts) {
     opts = opts || {};
@@ -3398,8 +3959,9 @@
   }
   function scMarchCostForDist(d) { return Math.max(18, Math.round(18 + d * 380)) * SILVER_SCALE; }
   function cityMarchCost(S, from, to) { return scMarchCostForDist(scCityDistRaw(from, to)); }
-  function scMarchDays(dist, fromReg) {
-    let d = clamp(Math.round(dist * 45 + 3), 3, 15);
+  function scMarchDays(dist, fromReg, speedMul) {
+    const sp = (speedMul || 1) * MARCH_SPEED_MUL;
+    let d = clamp(Math.round((dist * 45 + 3) / sp), 2, 15);
     if (fromReg) d = Math.max(2, d - Math.min(3, Math.floor((fromReg.bridge || 0) * 0.6)));
     return d;
   }
@@ -3419,7 +3981,8 @@
       if (toOwner === 'p') risk += 0.14; else risk += 0.04;
       if (fr && (ADJ[m.fromId] || []).includes('p')) risk += 0.03;
     }
-    return clamp(risk, 0.08, 0.58);
+    if (m.opts && m.opts.surprise) risk *= 0.5;
+    return clamp(risk, 0.04, 0.58);
   }
   function scCreateMarchBase(S, m) {
     m.id = (S.marchSeq = (S.marchSeq || 0) + 1);
@@ -3441,23 +4004,28 @@
       const gar = S.cGar[fromCity] || 0;
       troops = opt.troops != null ? Math.round(opt.troops) : Math.round(gar * 0.68);
       if (!(troops >= 1) || gar < troops) return null;
-      S.cGar[fromCity] = Math.max(1, gar - troops);
     } else {
       troops = opt.troops != null ? Math.round(opt.troops) : Math.round(from.troops * 0.68);
       if (!(troops >= 1) || from.troops < troops) return null;
-      from.troops = Math.max(0, from.troops - troops);
     }
+    const sneak = !!(opt.surprise || opt.stratId === 'surprise');
+    if (sneak && troops > SNEAK_MAX_TROOPS) return null;
+    if (fromCity != null) S.cGar[fromCity] = Math.max(1, (S.cGar[fromCity] || 0) - troops);
+    else from.troops = Math.max(0, from.troops - troops);
+    const departed = troops;
     const dist = scRegionDistRaw(fromId, toId);
-    const days = scMarchDays(dist, from);
+    const mt = scMountainCross(fromId, toId); let mtLoss = 0;
+    if (mt && troops > 1) { mtLoss = Math.min(troops - 1, Math.round(troops * mt.loss)); troops -= mtLoss; }
+    const days = scMarchDays(dist, from, sneak ? 1.5 : 1);
     const m = {
       kind: 'region', side, fromId, toId, fromCity, troops, initialTroops: troops, totalDays: days, baseDays: days,
       daysLeft: days, delayDays: 0, autoAmbushed: false, ambushed: false, playerAmbushed: false, ai: !!opt.ai,
-      stratId: opt.stratId || null,
-      opts: { surprise: !!opt.surprise, stratName: opt.stratName || '', stratMul: opt.stratMul || 1 },
+      stratId: opt.stratId || null, mountainLoss: mtLoss, mountainName: mt ? mt.name : '',
+      opts: { surprise: sneak, stratName: opt.stratName || '', stratMul: opt.stratMul || 1 },
     };
     scCreateMarchBase(S, m);
     const srcName = fromCity != null ? CITIES[fromCity][0] : REGION_BY_ID[fromId].name;
-    scLog(S, `${scFactionName(S, side)}自${srcName}发兵 ${fmtTroops(troops)} 人，行军往${REGION_BY_ID[toId].name}（约 ${days} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%）`);
+    scLog(S, `${scFactionName(S, side)}自${srcName}发兵 ${fmtTroops(departed)} 人，行军往${REGION_BY_ID[toId].name}（约 ${days} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%）${mtLoss ? `，翻越${mt.name}损兵 ${fmtTroops(mtLoss)} 人` : ''}`);
     return m;
   }
   function scStartCityMarch(G, S, side, fromCity, toCity, opt) {
@@ -3465,23 +4033,36 @@
     if (!S || S.finished) return null;
     if (fromCity == null || toCity == null || scCityOwner(S, fromCity) !== side || scCityOwner(S, toCity) === side) return null;
     const gar = S.cGar[fromCity] || 0;
-    const troops = opt.troops != null ? Math.round(opt.troops) : Math.round(gar * 0.7);
+    let troops = opt.troops != null ? Math.round(opt.troops) : Math.round(gar * 0.7);
     if (!(troops >= 1) || gar < troops) return null;
+    const sneak = !!(opt.stageId === 'surprise' || opt.surprise || opt.stratId === 'surprise');
+    if (sneak && troops > SNEAK_MAX_TROOPS) return null;
     S.cGar[fromCity] = Math.max(1, gar - troops);
+    const departed = troops;
     const fromRegId = REGIONS[CITIES[fromCity][2]].id; const toRegId = REGIONS[CITIES[toCity][2]].id;
+    const mt = scMountainCross(fromRegId, toRegId); let mtLoss = 0;
+    if (mt && troops > 1) { mtLoss = Math.min(troops - 1, Math.round(troops * mt.loss)); troops -= mtLoss; }
     const dist = scCityDistRaw(fromCity, toCity);
-    const days = scMarchDays(dist, S.regions[fromRegId]);
+    const days = scMarchDays(dist, S.regions[fromRegId], sneak ? 1.5 : 1);
     const m = {
       kind: 'city', side, fromId: fromRegId, toId: toRegId, fromCity, toCity, troops, initialTroops: troops,
       totalDays: days, baseDays: days, daysLeft: days, delayDays: 0, autoAmbushed: false, ambushed: false, playerAmbushed: false,
-      ai: !!opt.ai, stratId: opt.stratId || null,
-      opts: { surprise: !!(opt.stratId === 'surprise'), stratName: '', stratMul: opt.stratMul || 1 },
+      ai: !!opt.ai, stratId: opt.stratId || null, mountainLoss: mtLoss, mountainName: mt ? mt.name : '',
+      opts: { surprise: sneak, stratName: '', stratMul: opt.stratMul || 1 },
     };
     scCreateMarchBase(S, m);
-    scLog(S, `${scFactionName(S, side)}自${CITIES[fromCity][0]}发兵 ${fmtTroops(troops)} 人，行军攻${CITIES[toCity][0]}（约 ${days} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%）`);
+    scLog(S, `${scFactionName(S, side)}自${CITIES[fromCity][0]}发兵 ${fmtTroops(departed)} 人，行军攻${CITIES[toCity][0]}（约 ${days} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%）${mtLoss ? `，翻越${mt.name}损兵 ${fmtTroops(mtLoss)} 人` : ''}`);
     return m;
   }
   function scMarchReturnTroops(S, m, ratio) {
+    if (m.pincer && m.pincer.troops) {
+      const pk = Math.max(0, Math.round(m.pincer.troops * (ratio == null ? 1 : ratio)));
+      if (pk > 0) {
+        if (m.pincer.kind === 'region') { const pr = S.regions[m.pincer.id]; if (pr && pr.owner === m.side) pr.troops += pk; }
+        else if (m.pincer.kind === 'city' && scCityOwner(S, m.pincer.id) === m.side) S.cGar[m.pincer.id] = (S.cGar[m.pincer.id] || 0) + pk;
+      }
+      m.pincer.troops = 0;
+    }
     const back = Math.max(0, Math.round(m.troops * (ratio == null ? 1 : ratio)));
     if (m.kind === 'region') {
       if (m.fromCity != null && scCityOwner(S, m.fromCity) === m.side) { S.cGar[m.fromCity] = (S.cGar[m.fromCity] || 0) + back; return back; }
@@ -3547,13 +4128,13 @@
     const m = S.marches.find((x) => x.id === id);
     if (!m || m.done) return false;
     if (m.side === 'p') { G.toast('不能伏击我军行军队伍'); return false; }
-    if (m.playerAmbushed || m.ambushed) { G.toast('此路敌军已有戒备，不宜再伏'); return false; }
+    if (m.playerAmbushed || m.ambushed || m.encircled) { G.toast('此路敌军已有戒备，不宜再伏'); return false; }
     const cost = scAmbushCost();
     if (S.gold < cost) { G.toast(`设伏需白银 ${fmtSilver(cost)}`); return false; }
     if (!scOwnCount(S)) { G.toast('我军已无疆土，无法设伏'); return false; }
     S.gold -= cost; m.playerAmbushed = true; m.ambushed = true; m.autoAmbushed = true;
-    const gab = scGeneralRegionBonus(S, scMarchToRegId(m)).ambush + (m.kind === 'city' && m.toCity != null ? scGeneralCityBonus(S, m.toCity).ambush * 0.5 : 0);
-    const chance = clamp(0.62 + (S.tech || 0) * 0.002 + (S.influence || 0) * 0.0015 + gab, 0.55, 0.95);
+    const gab = scGeneralRegionBonus(S, scMarchToRegId(m)).ambush + (m.kind === 'city' && m.toCity != null ? scGeneralCityBonus(S, m.toCity).ambush * 0.5 : 0) + (scOfficialEffects(S).ambushChance || 0);
+    const chance = clamp(0.62 + (S.tech || 0) * 0.002 + (S.influence || 0) * 0.0015 + gab, 0.55, 0.97);
     const ok = Math.random() < chance;
     const frac = ok ? rand(0.22, 0.38) : rand(0.05, 0.12);
     if (m.troops <= 1) return false;
@@ -3576,6 +4157,40 @@
     saveAutoScenario(G, S, true); duelAfter(G);
     return true;
   }
+  function scEncircleCost() { return 90 * SILVER_SCALE; }
+  function scPlayerEncircle(G, id) {
+    const S = G.scen; if (!S || !Array.isArray(S.marches)) return false;
+    const m = S.marches.find((x) => x.id === id);
+    if (!m || m.done) return false;
+    if (m.side === 'p') { G.toast('不能围剿我军行军队伍'); return false; }
+    if (m.encircled || m.playerAmbushed || m.ambushed) { G.toast('此路敌军已有戒备，不宜再围'); return false; }
+    if (scOwnCount(S) < 3) { G.toast('三路设围需至少据有三处州域，方可合围'); return false; }
+    const cost = scEncircleCost();
+    if (S.gold < cost) { G.toast(`三路设围需白银 ${fmtSilver(cost)}`); return false; }
+    S.gold -= cost; m.encircled = true; m.ambushed = true; m.autoAmbushed = true;
+    const chance = clamp(0.80 + (S.tech || 0) * 0.0015 + (S.influence || 0) * 0.001 + (scOfficialEffects(S).ambushChance || 0), 0.65, 0.97);
+    const ok = Math.random() < chance;
+    const frac = ok ? rand(0.34, 0.52) : rand(0.10, 0.18);
+    if (m.troops > 1) {
+      let loss = Math.max(Math.round(0.8 * TROOP_SCALE), Math.round(m.troops * frac));
+      loss = Math.min(loss, Math.max(1, m.troops - 1));
+      m.troops -= loss; m.ambushLoss = (m.ambushLoss || 0) + loss;
+      const delay = ok ? 3 : 1;
+      m.delayDays = (m.delayDays || 0) + delay; m.daysLeft += delay; m.totalDays += delay;
+      const where = REGION_BY_ID[scMarchToRegId(m)].name;
+      const msg = ok ? `三路设围成功！${scFactionName(S, m.side)}行军在${where}陷入合围，折损 ${fmtTroops(loss)} 人，延误 ${delay} 日` : `三路设围被${scFactionName(S, m.side)}突围，折损 ${fmtTroops(loss)} 人，延误 ${delay} 日`;
+      scLog(S, msg); if (G.toast) G.toast(msg);
+      if (G.playSfx) G.playSfx(ok ? 'capture' : 'lost');
+      scPushMapFx(G, { type: 'region', regionId: scMarchToRegId(m), dur: 1.7, color: ok ? '#6a4a8a' : '#8a6a4a', label: ok ? '三路设围' : '合围失利', win: ok });
+      if (m.troops < Math.max(Math.round(0.25 * TROOP_SCALE), m.initialTroops * 0.12)) {
+        const back = scMarchReturnTroops(S, m, 1);
+        scLog(S, `${scFactionName(S, m.side)}残部 ${fmtTroops(back)} 人突围溃退，行军取消`);
+        scDropMarch(S, m);
+      }
+    }
+    saveAutoScenario(G, S, true); duelAfter(G);
+    return true;
+  }
   function scMarchTickDay(G, S) {
     if (!S || S.finished || !Array.isArray(S.marches) || !S.marches.length) return;
     const arrivals = [];
@@ -3593,6 +4208,7 @@
       if (m.done) continue;
       m.done = true;
       S.marches = S.marches.filter((x) => x !== m);
+      if (!S.duel && !G._skipBattleAnim && scInvolvesPlayer(S, m)) { scQueueBattle(G, S, m); continue; }
       scResolveMarch(G, S, m);
       if (S.finished) break;
     }
@@ -3606,14 +4222,18 @@
       scLog(S, `${scFactionName(S, side)}前军抵达${toName}，因该域已归本军，${fmtTroops(m.troops)} 人就地并入防务`);
       return;
     }
-    const res = scResolveAttack(S, fromId, toId, side, Object.assign({ pendingTroops: m.troops }, m.opts || {}));
+    const pincerTroops = m.pincer ? m.pincer.troops : 0;
+    const res = scResolveAttack(S, fromId, toId, side, Object.assign({ pendingTroops: m.troops + pincerTroops, pincer: !!m.pincer }, m.opts || {}));
     if (res.win) scPushMapFx(G, { type: 'region', regionId: toId, dur: 1.7, color: scFactionTint(side), label: side === 'p' ? '克复' : '失守', win: side === 'p' });
     if (side === 'p') {
       const surprise = !!(m.opts && m.opts.surprise);
       if (res.win) {
         S.warFrom = toId; S.selected = toId;
+        S.armyMorale = clamp((S.armyMorale || 0) + 3, 0, 100);
+        const loot = scLootRegion(S, toId, res.defBefore || 0);
         const capEvts = scHandleCapitalLosses(G, S);
         const capExtra = capEvts.length ? '\n' + capEvts.map((e) => e.text).join('\n') : '';
+        const lootExtra = `\n掠获：白银 ${fmtSilver(loot.silver)} · 粮草 ${fmtFood(loot.food)} · 俘虏 ${fmtTroops(loot.prisoners)} 人${pincerTroops ? '（前后夹击奏效）' : ''}`;
         const att = Math.round(S.regions[toId].troops);
         S.prestige = clamp(S.prestige + 4 + (surprise || (m.opts && m.opts.stratName) ? 2 : 0), 0, 100);
         S.influence = clamp(S.influence + 2, 0, 100);
@@ -3623,12 +4243,13 @@
         S.stratLog.push({ turn: S.turn, name: st ? st.name : '正攻', where: toName });
         if (S.stratLog.length > 6) S.stratLog.shift();
         scLog(S, `行军抵达，出兵${toName}大捷！克复${toName}，兵法判定【${st ? st.name : '正兵'}】，驻军 ${fmtTroops(att)}`);
-        G.modal = { t: 'info', title: `克复 ${toName}`, desc: `大军自${fromName}行军而至，出兵 ${fmtTroops(res.attTroops)}，阵亡 ${fmtTroops(res.attLoss)}。\n${toName}重归版图，留驻 ${fmtTroops(att)} 人。${capExtra}` };
+        G.modal = { t: 'info', title: `克复 ${toName}`, desc: `大军自${fromName}行军而至，出兵 ${fmtTroops(res.attTroops)}，阵亡 ${fmtTroops(res.attLoss)}。\n${toName}重归版图，留驻 ${fmtTroops(att)} 人。${lootExtra}${capExtra}` };
         if (G.openStrat) G.openStrat({ name: st ? st.name : '正兵决胜', sub: st ? ('三十六计 · ' + st.groupName) : '堂堂之阵 · 正正之旗', desc: st ? st.desc : '以正合、以势胜，王师所至，望风披靡。', win: true });
         if (G.playSfx) G.playSfx('capture');
         scFxBurst(G, C.red2);
       } else {
-        scLog(S, `行军抵达，出兵${toName}失利，折损 ${fmtTroops(res.attLoss)}，敌军亦受挫`);
+        S.armyMorale = clamp((S.armyMorale || 0) - 4, 0, 100);
+        scLog(S, `行军抵达，出兵${toName}失利，折损 ${fmtTroops(res.attLoss)}，敌军亦受挫，军心 -4`);
         const regF = S.regions[fromId]; if (regF) regF.unrest = clamp(regF.unrest + 5, 0, 100);
         G.modal = { t: 'info', title: `${toName}之战失利`, desc: `大军自${fromName}行军而至，出兵 ${fmtTroops(res.attTroops)}，折损 ${fmtTroops(res.attLoss)}。\n${toName}守军受损但城池未下，宜整军再战。` };
         if (G.playSfx) G.playSfx('lost');
@@ -3639,7 +4260,7 @@
         scHandleCapitalLosses(G, S);
         const isPlayerLoss = S.regions[toId].owner === 'p';
         if (isPlayerLoss) {
-          S.morale = clamp(S.morale - 9, 0, 100); S.prestige = clamp(S.prestige - 6, 0, 100); S.influence = clamp(S.influence - 4, 0, 100);
+          S.morale = clamp(S.morale - 9, 0, 100); S.prestige = clamp(S.prestige - 6, 0, 100); S.influence = clamp(S.influence - 4, 0, 100); S.armyMorale = clamp((S.armyMorale || 0) - 5, 0, 100);
           scLog(S, `${facName}自${fromName}行军来犯，${toName}失守！`);
           if (G.toast) G.toast(`${facName}攻陷${toName}，民心 -9`);
         } else scLog(S, `${facName}行军攻取${toName}`);
@@ -3667,13 +4288,15 @@
     const regF = S.regions[REGIONS[riFrom].id]; const regT = S.regions[REGIONS[riTo].id];
     const stratId = m.stratId || (m.opts && m.opts.surprise ? 'surprise' : null);
     const strat = stratId === 'surprise' ? SURPRISE : (stratId ? STRATAGEMS.find((x) => x.id === stratId) : null);
-    const att = Math.max(1, Math.round(m.troops));
+    const defBefore = Math.round(S.cGar[to] || 0);
+    const att = Math.max(1, Math.round(m.troops + (m.pincer ? m.pincer.troops : 0)));
     let atkMul = (1 + S.mod.atk) * (1 + S.prestige / 450) * (1 + S.tech / 320) * (1 + regF.bridge * 0.03 + regF.supply * 0.04 + regF.barracks * 0.02);
-    if (side === 'p') atkMul *= 1 + scGeneralCityBonus(S, from).atk;
+    if (side === 'p') atkMul *= 1 + scGeneralCityBonus(S, from).atk + (scOfficialEffects(S).atkMul || 0) + (scFactionEffects(S).atkMul || 0);
+    if (m.pincer) atkMul *= 1.15;
     if (strat) { atkMul *= 1 + (strat.mul - 1) * 0.95; if (strat.sneak) atkMul *= 1.36; if (S.mod.stratMul) atkMul *= 1 + S.mod.stratMul; }
     if (side !== 'p') atkMul *= (m.opts && m.opts.stratMul ? m.opts.stratMul : 0.94);
     let defMul = (regT.owner === 'p' ? 1 + S.mod.def : 1.02) * (1 + regT.barracks * 0.08 + regT.supply * 0.02) * (strat && strat.sneak ? 0.8 : 1);
-    if (ownerTo === 'p') defMul *= 1 + scProtectorateDef(S, REGIONS[riTo].id) + scGeneralCityBonus(S, to).def;
+    if (ownerTo === 'p') defMul *= 1 + scProtectorateDef(S, REGIONS[riTo].id) + scGeneralCityBonus(S, to).def + (scOfficialEffects(S).defMul || 0);
     const atkP = att * atkMul * rand(0.9, 1.1);
     const defP = S.cGar[to] * defMul * rand(0.9, 1.1);
     if (atkP > defP) {
@@ -3690,6 +4313,9 @@
       const st = judgeStratagem(S, res, { stratName: strat && !strat.sneak ? strat.name : '', surprise: !!(strat && strat.sneak) });
       if (side === 'p') {
         S.prestige = clamp(S.prestige + 2, 0, 100); S.influence = clamp(S.influence + 1, 0, 100); S.winStreak += 1;
+        S.armyMorale = clamp((S.armyMorale || 0) + 3, 0, 100);
+        const loot = scLootCity(S, to, defBefore);
+        const lootExtra = `\n掠获：白银 ${fmtSilver(loot.silver)} · 粮草 ${fmtFood(loot.food)} · 俘虏 ${fmtTroops(loot.prisoners)} 人${m.pincer ? '（前后夹击）' : ''}`;
         S.stratLog.push({ turn: S.turn, name: st ? st.name : '正攻', where: toName });
         if (S.stratLog.length > 6) S.stratLog.shift();
         const flip = scCityFlipCheck(S, riTo);
@@ -3703,7 +4329,7 @@
         } else {
           scLog(S, `行军攻取${toName}，插旗置戍 ${fmtTroops(S.cGar[to])} 人（${flipName}已下 ${CITY_BY_REGION[riTo].filter((k) => scCityOwner(S, k) === 'p').length}/${CITY_BY_REGION[riTo].length} 城）`);
         }
-        G.modal = { t: 'info', title: `克城 · ${toName}`, desc: `大军自${fromName}行军而至，发兵 ${fmtTroops(att)} 人，折损 ${fmtTroops(loss)}，遂克${toName}，留兵 ${fmtTroops(S.cGar[to])} 人驻守。\n${flip === 'p' ? flipName + '已归我军版图！' : '该城已插上我军旗帜，兼取本域过半城池即可光复全境。'}${capExtra}` };
+        G.modal = { t: 'info', title: `克城 · ${toName}`, desc: `大军自${fromName}行军而至，发兵 ${fmtTroops(att)} 人，折损 ${fmtTroops(loss)}，遂克${toName}，留兵 ${fmtTroops(S.cGar[to])} 人驻守。\n${flip === 'p' ? flipName + '已归我军版图！' : '该城已插上我军旗帜，兼取本域过半城池即可光复全境。'}${lootExtra}${capExtra}` };
         if (G.openStrat) G.openStrat({ name: st ? st.name : '正兵决胜', sub: st ? ('三十六计 · ' + st.groupName) : '堂堂之阵 · 正正之旗', desc: st ? st.desc : '以正合、以势胜，王师所至，望风披靡。', win: true });
         if (G.playSfx) G.playSfx('capture');
         scFxBurst(G, C.red2);
@@ -3714,7 +4340,7 @@
         if (flip === side && flip) scPushMapFx(G, { type: 'region', regionId: REGIONS[riTo].id, dur: 1.7, color: scFactionTint(side), label: REGION_BY_ID[REGIONS[riTo].id].name + '失守', win: false });
         if (flip === side) {
           if (S.regions[REGIONS[riTo].id].owner === side) {
-            S.morale = clamp(S.morale - 8, 0, 100); S.prestige = clamp(S.prestige - 5, 0, 100); S.influence = clamp(S.influence - 3, 0, 100);
+            S.morale = clamp(S.morale - 8, 0, 100); S.prestige = clamp(S.prestige - 5, 0, 100); S.influence = clamp(S.influence - 3, 0, 100); S.armyMorale = clamp((S.armyMorale || 0) - 5, 0, 100);
           }
           scLog(S, `${ownerName}行军袭取${toName}，${REGION_BY_ID[REGIONS[riTo].id].name}全境易帜！`);
           if (G.toast) G.toast(`${ownerName}袭取${toName}，${REGION_BY_ID[REGIONS[riTo].id].name}失守！`);
@@ -3727,7 +4353,8 @@
       const dloss = Math.max(0, Math.min(Math.max(0, S.cGar[to] - 4 * TROOP_SCALE), Math.round(S.cGar[to] * 0.25)));
       S.cGar[to] = Math.max(4 * TROOP_SCALE, S.cGar[to] - dloss);
       if (side === 'p') {
-        scLog(S, `行军抵达${toName}城下，攻城未克，折损 ${fmtTroops(att)} 人，敌军亦伤 ${fmtTroops(dloss)}`);
+        S.armyMorale = clamp((S.armyMorale || 0) - 4, 0, 100);
+        scLog(S, `行军抵达${toName}城下，攻城未克，折损 ${fmtTroops(att)} 人，敌军亦伤 ${fmtTroops(dloss)}，军心 -4`);
         G.modal = { t: 'info', title: `${toName}城下失利`, desc: `大军自${fromName}行军而至，发兵 ${fmtTroops(att)}，折损 ${fmtTroops(att)}。\n城坚未下，宜先征兵屯粮、修兵营壮我军势，再图之。` };
         if (G.playSfx) G.playSfx('lost');
       } else {
@@ -3764,6 +4391,7 @@
       attTroops = opt.troops != null ? Math.round(Number(opt.troops)) : Math.round(fr.troops * 0.68);
       if (!(attTroops >= 1) || attTroops > fr.troops - 1) { G.toast(`${REGION_BY_ID[fromId].name}守军不足，无法出兵`); return null; }
     }
+    if (stratId === 'surprise' && attTroops > SNEAK_MAX_TROOPS) { G.toast(`偷袭军队规模上限 ${fmtTroops(SNEAK_MAX_TROOPS)}（5 万），请减少出战兵力或改选兵法`); return null; }
     if (G.playSfx) G.playSfx('attack');
     const strat = stratId && stratId !== 'normal' ? (stratId === 'surprise' ? SURPRISE : STRATAGEMS.find((s) => s.id === stratId)) : null;
     const silverCost = strat ? (strat.id === 'surprise' ? 80 : 120) * SILVER_SCALE : 0;
@@ -3778,11 +4406,19 @@
       stratMul: strat ? (1 + (strat.mul - 1) * 0.95) : 1,
     });
     if (!m) { if (silverCost) S.gold += silverCost; G.toast('当前无法出兵'); return null; }
+    if (opt.pincer) {
+      const pp = scFindPincerPartner(S, m.fromId, m.toId, 'region');
+      if (pp) {
+        const avail = Math.max(0, Math.floor(S.regions[pp.id].troops - 2 * TROOP_SCALE));
+        const take = Math.min(pp.troops, avail);
+        if (take > 0) { S.regions[pp.id].troops -= take; m.pincer = { kind: 'region', id: pp.id, troops: take }; scLog(S, `前后夹击：另遣${pp.name}之兵 ${fmtTroops(take)} 人夹击${toName}`); }
+      }
+    }
     S.marches = S.marches || [];
     S.warFrom = fromId; S.selected = fromId;
     G.modal = null;
     S.targetRegion = null; S.attackTarget = null; S.attackPick = false;
-    G.toast(`大军开拔！自${fromName}往${toName} · 行军约 ${m.totalDays} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%`);
+    G.toast(`大军开拔！自${fromName}往${toName} · 行军约 ${m.totalDays} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%${m.pincer ? ' · 前后夹击' : ''}${m.mountainLoss ? ` · 翻山损兵 ${fmtTroops(m.mountainLoss)}` : ''}`);
     if (G.playSfx) G.playSfx('march');
     scFxBurst(G, C.gold);
     saveAutoScenario(G, S, true);
@@ -5188,6 +5824,15 @@
     // =====================================================================
     // 剧本选择
     // =====================================================================
+    function scScenarioOrder() {
+      const arr = SCENARIOS.map((s, i) => ({ s, i }));
+      const sg = arr.find((x) => x.s.id === 'sanguo');
+      if (!sg) return arr.map((x) => x.i);
+      const rest = arr.filter((x) => x !== sg);
+      const hi = rest.findIndex((x) => x.s.id === 'han');
+      if (hi >= 0) { rest.splice(hi + 1, 0, sg); return rest.map((x) => x.i); }
+      return arr.map((x) => x.i);
+    }
     function drawScenarioSelect(t) {
       paperBg(ctx, t);
       drawGuochaoFrame(ctx, 8, 6, W - 16, H - 12, 'rgba(176,138,62,.55)');
@@ -5200,17 +5845,19 @@
       const hasAnySave = (sid) => SAVE_SLOTS.some((sl) => savesNow[sl.k] && savesNow[sl.k].meta && savesNow[sl.k].meta.scenId === sid);
       G.scenIdx = clamp(G.scenIdx, 0, SCENARIOS.length - 1);
       const per = 8;
-      const pages = Math.ceil(SCENARIOS.length / per);
+      const order = scScenarioOrder();
+      const pages = Math.ceil(order.length / per);
       const page = clamp(G.scenPage || 0, 0, pages - 1);
       for (let i = 0; i < per; i += 1) {
-        const idx = page * per + i; if (idx >= SCENARIOS.length) break;
+        const idx = order[page * per + i]; if (idx == null) break;
         const s = SCENARIOS[idx];
         const x = 26; const y = 90 + i * 72; const w = 412; const h = 64;
         const sel = G.scenIdx === idx;
         panel(ctx, x, y, w, h, { fill: sel ? '#fff8e8' : 'rgba(252,247,236,.92)', r: 12, lw: sel ? 2.4 : 1.3, stroke: sel ? C.gold : C.line });
         seal(ctx, x + 10, y + 12, s.dyn, 40, sel ? C.red : C.ink2);
-        txt(ctx, `${s.dyn} · ${s.title}`, x + 62, y + 22, { size: 19, weight: 700 });
-        txt(ctx, `${s.year} · ${s.ruler}`, x + 62, y + 44, { size: 12, color: C.faint });
+        if (s.branchOf) { txt(ctx, '↳', x + 34, y + 22, { size: 15, color: C.gold, weight: 700 }); }
+        txt(ctx, `${s.dyn} · ${s.title}`, x + (s.branchOf ? 76 : 62), y + 22, { size: 19, weight: 700 });
+        txt(ctx, `${s.year} · ${s.ruler}${s.branchOf ? ' · 汉室分支剧本' : ''}`, x + (s.branchOf ? 76 : 62), y + 44, { size: 12, color: s.branchOf ? C.red : C.faint });
         txt(ctx, s.tag, x + w - 12, y + 18, { size: 11.5, color: C.gold, align: 'right', weight: 700 });
         txt(ctx, s.diff, x + w - 12, y + 38, { size: 11.5, color: C.red, align: 'right' });
         if (prog[s.id]) seal(ctx, x + w - 46, y + 36, '通', 22, C.jade);
@@ -5562,15 +6209,15 @@
         for (let k = 0; k < landPolys.length; k += 1) if (pip(u, v, landPolys[k])) return true;
         return false;
       };
-      // 城市间隔再放大：防重叠间距约 1.65% 图宽（原 0.82%），默认总览即启用；单城最大偏移 12%
-      const SEP = 0.0165; const SEP2 = SEP * SEP; const CAP = 0.12; const CAP2 = CAP * CAP;
+      // 城市间隔再放大：防重叠间距约 2.2% 图宽，默认总览即启用；单城最大偏移 15%
+      const SEP = 0.022; const SEP2 = SEP * SEP; const CAP = 0.15; const CAP2 = CAP * CAP;
       const GC = Math.max(1, Math.ceil(1 / SEP)); const GR = Math.max(1, Math.ceil(ASP / SEP));
       const heads = new Int32Array(GC * GR); const next = new Int32Array(n);
       const cellX = new Int32Array(n); const cellY = new Int32Array(n);
       const fx = new Float32Array(n); const fy = new Float32Array(n);
       const clampX = (v) => Math.max(0.02, Math.min(0.98, v));
       const clampY = (v) => Math.max(0.02, Math.min(0.98, v));
-      for (let iter = 0; iter < 150; iter += 1) {
+      for (let iter = 0; iter < 220; iter += 1) {
         heads.fill(-1); fx.fill(0); fy.fill(0);
         for (let i = 0; i < n; i += 1) {
           const cx = Math.max(0, Math.min(GC - 1, Math.floor(x[i] / SEP)));
@@ -6535,6 +7182,28 @@
         ctx.restore();
         txt(ctx, '伏', bx, by + 4, { size: 10.5, align: 'center', weight: 700, color: '#ffe9b8' });
       });
+      // 势力名称：按各势力所辖州域的重心在地图上题写势力大名（宣纸描边 + 势力色）
+      {
+        const ownedBy = {};
+        REGIONS.forEach((r) => { const o = S.regions[r.id] && S.regions[r.id].owner; if (!o) return; (ownedBy[o] = ownedBy[o] || []).push(r.id); });
+        const fids = Object.keys(ownedBy).sort((a, b) => (a === 'p' ? 1 : 0) - (b === 'p' ? 1 : 0));
+        fids.forEach((fid) => {
+          if (fid === 'neutral') return;
+          const regs = ownedBy[fid]; const ans = regs.map((id) => anchors[id]).filter(Boolean);
+          if (!ans.length) return;
+          let sx = 0; let sy = 0; ans.forEach((an) => { sx += an.bx; sy += an.by; });
+          const bx = sx / ans.length; const by = sy / ans.length + 6;
+          if (bx < MAP_FIT.x + 40 || bx > MAP_FIT.x + MAP_FIT.w - 40 || by < MAP_FIT.y + 30 || by > MAP_FIT.y + MAP_FIT.h - 26) return;
+          const fname = fid === 'p' ? (S.playerName || scFactionName(S, 'p')) : ((S.factions[fid] && S.factions[fid].name) || scOwnerName(S, fid));
+          const col = scOwnerColor(fid);
+          ctx.save();
+          ctx.globalAlpha = 0.84; ctx.font = `900 ${fname.length > 4 ? 16 : 20}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(250,244,230,.92)'; ctx.shadowBlur = 6;
+          ctx.lineWidth = 5.2; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(250,244,230,.92)'; ctx.strokeText(fname, bx, by);
+          ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.fillText(fname, bx, by);
+          ctx.restore();
+        });
+      }
       // 桌面端悬停：高亮最近城池并浮出信息签（名称/归属/守军/人口/都城）
       if (G._scenBase === 'image' && G.mouse && !G.scenCam.drag && !G.modal && G.mouse.x >= MAP_FIT.x && G.mouse.x <= MAP_FIT.x + MAP_FIT.w && G.mouse.y >= MAP_FIT.y && G.mouse.y <= MAP_FIT.y + MAP_FIT.h) {
         let hi = -1; let hd = 1e9;
@@ -6766,6 +7435,119 @@
         }
       }
     }
+    // ===== 对战画面（仿无悔华夏式两军对阵演出）=====
+    function drawBattleScene(t) {
+      const b = G.battleAnim; if (!b) return;
+      const cx = W / 2;
+      const p = clamp((b.t || 0) / (b.dur || 2.8), 0, 1);
+      ctx.save();
+      ctx.fillStyle = 'rgba(10,7,5,.78)'; ctx.fillRect(0, 0, W, H);
+      const bx = 168; const by = 100; const bw = 944; const bh = 520;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 10;
+      rr(ctx, bx, by, bw, bh, 22); ctx.fillStyle = '#f3e8d2'; ctx.fill(); ctx.restore();
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(158,47,40,.85)'; rr(ctx, bx, by, bw, bh, 22); ctx.stroke();
+      drawGuochaoFrame(ctx, bx + 8, by + 8, bw - 16, bh - 16, 'rgba(176,138,62,.55)');
+      txt(ctx, b.title || '两军决战', cx, by + 40, { size: 24, align: 'center', weight: 800, color: C.red });
+      txt(ctx, `${b.terrain || '旷野'} · 兵法：${b.stratName || '正攻'}${b.pincer ? ' · 前后夹击' : ''}`, cx, by + 64, { size: 12.5, align: 'center', color: C.ink2 });
+      const fx0 = bx + 36; const fy0 = by + 84; const fw = bw - 72; const fh = 326;
+      ctx.save(); rr(ctx, fx0, fy0, fw, fh, 14); ctx.clip();
+      const sky = ctx.createLinearGradient(0, fy0, 0, fy0 + fh * 0.55);
+      sky.addColorStop(0, '#ead9bd'); sky.addColorStop(1, '#f6ead4');
+      ctx.fillStyle = sky; ctx.fillRect(fx0, fy0, fw, fh);
+      // 远山与日轮
+      ctx.beginPath(); ctx.arc(fx0 + fw * 0.76, fy0 + 78, 34, 0, TAU); ctx.fillStyle = 'rgba(206,120,78,.32)'; ctx.fill();
+      ctx.fillStyle = 'rgba(104,90,72,.30)';
+      ctx.beginPath(); ctx.moveTo(fx0, fy0 + 186); ctx.lineTo(fx0 + 150, fy0 + 108); ctx.lineTo(fx0 + 265, fy0 + 176); ctx.lineTo(fx0 + 400, fy0 + 96); ctx.lineTo(fx0 + 560, fy0 + 182); ctx.lineTo(fx0 + 720, fy0 + 112); ctx.lineTo(fx0 + fw, fy0 + 184); ctx.lineTo(fx0 + fw, fy0 + fh); ctx.lineTo(fx0, fy0 + fh); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(116,96,70,.42)';
+      ctx.beginPath(); ctx.moveTo(fx0, fy0 + 214); ctx.lineTo(fx0 + 190, fy0 + 150); ctx.lineTo(fx0 + 360, fy0 + 214); ctx.lineTo(fx0 + 610, fy0 + 144); ctx.lineTo(fx0 + 820, fy0 + 210); ctx.lineTo(fx0 + fw, fy0 + 168); ctx.lineTo(fx0 + fw, fy0 + fh); ctx.lineTo(fx0, fy0 + fh); ctx.closePath(); ctx.fill();
+      const gnd = ctx.createLinearGradient(0, fy0 + fh * 0.55, 0, fy0 + fh);
+      gnd.addColorStop(0, 'rgba(164,142,104,.72)'); gnd.addColorStop(1, 'rgba(94,76,52,.92)');
+      ctx.fillStyle = gnd; ctx.fillRect(fx0, fy0 + fh * 0.55, fw, fh * 0.45);
+      // 飘扬战旗
+      const drawBanner = (x, col, flip) => {
+        ctx.save(); ctx.strokeStyle = '#4a3520'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, fy0 + 212); ctx.lineTo(x, fy0 + 54); ctx.stroke();
+        ctx.fillStyle = col; const wave = Math.sin((b.t || 0) * 6 + x * 0.02) * 6;
+        ctx.beginPath(); ctx.moveTo(x, fy0 + 58); ctx.lineTo(x + flip * (54 + wave), fy0 + 68); ctx.lineTo(x + flip * (46 - wave), fy0 + 104); ctx.lineTo(x, fy0 + 98); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      };
+      drawBanner(fx0 + 64, b.attColor || C.red, 1);
+      drawBanner(fx0 + fw - 64, b.defColor || '#3f78c0', -1);
+      // 士兵方阵：两军向中央冲锋
+      const charge = clamp((p - 0.14) / 0.42, 0, 1);
+      const melee = clamp((p - 0.34) / 0.4, 0, 1);
+      const drawSoldier = (sx, sy, col, dir, ph, scale) => {
+        ctx.save(); ctx.globalAlpha = 0.96;
+        ctx.fillStyle = 'rgba(30,22,14,.25)'; ctx.beginPath(); ctx.ellipse(sx, sy + 16 * scale, 12 * scale, 4 * scale, 0, 0, TAU); ctx.fill();
+        // 腿与甲身
+        ctx.fillStyle = '#3b2a1a'; ctx.fillRect(sx - 4 * scale, sy + 6 * scale, 3 * scale, 10 * scale); ctx.fillRect(sx + 2 * scale, sy + 6 * scale, 3 * scale, 10 * scale);
+        rr(ctx, sx - 8 * scale, sy - 8 * scale, 16 * scale, 17 * scale, 4 * scale); ctx.fillStyle = col; ctx.fill();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,246,224,.75)'; ctx.stroke();
+        // 头与盔
+        ctx.beginPath(); ctx.arc(sx, sy - 13 * scale, 6.2 * scale, 0, TAU); ctx.fillStyle = '#d8b58c'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy - 15 * scale, 6.8 * scale, Math.PI, TAU); ctx.fillStyle = col; ctx.fill();
+        // 盾/矛
+        ctx.fillStyle = col; rr(ctx, sx + dir * 7 * scale - 3 * scale, sy - 6 * scale, 6 * scale, 13 * scale, 2 * scale); ctx.fill();
+        ctx.strokeStyle = '#5a3b1e'; ctx.lineWidth = 1.6 * scale; ctx.beginPath(); ctx.moveTo(sx - dir * 5 * scale, sy + 2 * scale); ctx.lineTo(sx - dir * 12 * scale + Math.sin(ph) * 2, sy - 25 * scale); ctx.stroke();
+        ctx.restore();
+      };
+      for (let row = 0; row < 3; row += 1) {
+        for (let col = 0; col < 6; col += 1) {
+          const k = row * 6 + col;
+          const baseY = fy0 + 196 + row * 34 + col * 2;
+          const lunge = charge * (fw * 0.155 + row * 12) + melee * 14 * Math.sin((b.t || 0) * 5 + k * 0.9);
+          const lx = fx0 + 72 + col * 34 + row * 16 + lunge;
+          const rx2 = fx0 + fw - 72 - col * 34 - row * 16 - lunge;
+          drawSoldier(lx, baseY, b.attColor || C.red, 1, (b.t || 0) * 6 + k, 0.92);
+          drawSoldier(rx2, baseY + 8, b.defColor || '#3f78c0', -1, (b.t || 0) * 6 + k + 1.4, 0.92);
+        }
+      }
+      // 中央兵器交击火光与尘土
+      if (melee > 0) {
+        ctx.save(); ctx.globalAlpha = melee * 0.85;
+        const mx = fx0 + fw / 2; const my = fy0 + 208;
+        const dust = ctx.createRadialGradient(mx, my + 28, 8, mx, my + 28, 130);
+        dust.addColorStop(0, 'rgba(214,190,150,.55)'); dust.addColorStop(1, 'rgba(214,190,150,0)');
+        ctx.fillStyle = dust; ctx.fillRect(mx - 140, my - 60, 280, 170);
+        for (let i = 0; i < 14; i += 1) {
+          const ang = (i * 137 + Math.floor((b.t || 0) * 8) * 23) % 360 * Math.PI / 180;
+          const rad = 18 + ((i * 29 + Math.floor((b.t || 0) * 10) * 17) % 62);
+          const sx = mx + Math.cos(ang) * rad; const sy = my + Math.sin(ang) * rad * 0.55;
+          ctx.beginPath(); ctx.arc(sx, sy, 1.8 + (i % 3) * 1.2, 0, TAU);
+          ctx.fillStyle = i % 3 === 0 ? '#fff3c4' : (i % 3 === 1 ? '#f2b45a' : '#d86a4a'); ctx.fill();
+        }
+        // 刀光
+        ctx.globalAlpha = melee * 0.5; ctx.strokeStyle = '#fff1c8'; ctx.lineWidth = 2.2;
+        for (let i = 0; i < 4; i += 1) { const yy = my - 36 + i * 22; ctx.beginPath(); ctx.moveTo(mx - 52, yy + 10); ctx.lineTo(mx + 52, yy - 10); ctx.stroke(); }
+        ctx.restore();
+      }
+      // 左右军牌子
+      const sideCard = (x, col, name, gen, troops, alignLeft) => {
+        const cw2 = 268; const ccy = fy0 + 12; const cxx = alignLeft ? x : x - cw2;
+        rr(ctx, cxx, ccy, cw2, 54, 10); ctx.fillStyle = 'rgba(30,22,14,.78)'; ctx.fill();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(238,206,140,.65)'; ctx.stroke();
+        rr(ctx, cxx + 10, ccy + 10, 8, 34, 3); ctx.fillStyle = col; ctx.fill();
+        txt(ctx, name, cxx + 26, ccy + 22, { size: 15, align: 'left', weight: 800, color: '#fff0cc', maxW: 170 });
+        txt(ctx, `兵力 ${fmtTroops(troops)}${gen ? ' · 主将 ' + gen : ''}`, cxx + 26, ccy + 42, { size: 10.8, color: '#e8d7b6', maxW: 230 });
+        if (alignLeft) txt(ctx, '攻', cxx + cw2 - 16, ccy + 22, { size: 13, align: 'right', weight: 800, color: '#ffd9a0' });
+        else txt(ctx, '守', cxx + cw2 - 16, ccy + 22, { size: 13, align: 'right', weight: 800, color: '#ffd9a0' });
+      };
+      sideCard(fx0 + 18, b.attColor || C.red, b.attName || '攻方', b.attGen || '', b.attTroops || 0, true);
+      sideCard(fx0 + fw - 18, b.defColor || '#3f78c0', b.defName || '守方', b.defGen || '', b.defTroops || 0, false);
+      // VS 印章
+      ctx.save(); ctx.translate(cx, fy0 + 176); ctx.rotate(-0.08); ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.arc(0, 0, 25, 0, TAU); ctx.fillStyle = 'rgba(158,47,40,.92)'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(248,220,150,.95)'; ctx.stroke();
+      txt(ctx, '战', 0, 7, { size: 22, align: 'center', weight: 800, color: '#fff2d0' });
+      ctx.restore();
+      ctx.restore(); // clip
+      // 阶段与进度条
+      const phase = p < 0.2 ? '两军列阵' : (p < 0.48 ? '发起冲锋' : (p < 0.82 ? '短兵鏖战' : '胜负将分'));
+      txt(ctx, phase, cx, by + 440, { size: 17, align: 'center', weight: 800, color: C.ink });
+      bar(ctx, cx - 250, by + 456, 500, 10, p, C.red);
+      txt(ctx, p < 0.2 ? '击鼓进军…' : (p < 0.82 ? '两军奋勇搏杀…' : '鸣金收兵，战报将至…'), cx, by + 490, { size: 11.5, align: 'center', color: C.faint });
+      ctx.restore();
+    }
+
     function drawPolicyFx(t) {
       const pf = G.policyFx; if (!pf) return;
       const dur = pf.dur || 3.0; const age = t - (pf.t0 || 0);
@@ -6905,9 +7687,11 @@
         { l: '白银', v: fmtSilver(st.silverTael), c: S.gold < 0 ? C.red : C.ink, tip: `国库白银：征兵、修桥修营修补给、出兵与实施政策的主要开销；初始数十万至数百万两。年税 ${fmtSilver(st.tax)} 于每年正月自动征收。` },
         { l: '粮草', v: fmtFood(st.food), c: S.food < 0 ? C.red : C.ink, tip: '粮草：由农田与商贸补给，征兵与出征行军都会消耗。' },
         { l: '年税·可调', v: fmtSilver(st.tax), c: C.jade, key: 'tax', tip: `当前税率 ${Math.round(S.taxRate)}%：点击打开税率调整。每年正月岁首自动征收一次，受国民生产总值、税率、商贸、科技与民心影响。` },
-        { l: '民心', v: String(st.morale), c: st.morale < 30 ? C.red : C.red2, tip: '民心影响税收、征兵与民变风险；低于 30 容易爆发民变与造反。' },
+        { l: '民心', v: String(Math.round(scEffectiveMorale(S))), c: scEffectiveMorale(S) < 30 ? C.red : C.red2, key: 'politics', tip: '民心影响税收、征兵与民变风险；含官员治民政略加成。' },
+        { l: '威望', v: String(Math.round(S.prestige)), c: C.gold, key: 'politics', tip: '威望：影响外交、招募与胜负气运；点击打开「国家 · 政治」。' },
         { l: '征兵', v: '可征' + fmtTroops(st.recruit), c: C.ink, tip: '可征兵力池：受人口、民心与征兵政策影响；每次大征兵按兵源与国库一次征召数万人。' },
-        { l: '国民生产总值', v: fmtSilver(st.gdp), c: C.gold, key: 'gdp', tip: '国民生产总值（GDP）：农业+手工业+商业年产值，点击查看详细面板。' },
+        { l: '军队', v: fmtTroops(st.grandTroops != null ? st.grandTroops : st.troops), c: C.red, key: 'mil', tip: '当前军队人数：州域驻军与城池守军总和；点击查看「国家 · 军事」。' },
+        { l: '国民生产总值', v: fmtSilver(st.gdp), c: C.gold, key: 'eco', tip: '国民生产总值（GDP）：农业+手工业+商业年产值，点击打开「国家 · 经济」。' },
         { l: '吸引力', v: String(st.attraction), c: C.gold, tip: '吸引力：影响人才来投、诸侯归附与外交好感。' },
         { l: '影响力', v: String(st.influence), c: C.blue, tip: '影响力：影响结盟、号令诸侯与外交谈判的成功率。' },
         { l: '综合实力', v: fmtNumCompact(st.power), c: C.red, tip: '综合实力：由兵力、经济、疆域、科技与民心综合评估，可作争霸参考。' },
@@ -6915,15 +7699,20 @@
         { l: '人口', v: fmtPop(st.pop), c: C.ink, tip: '人口：所辖全部城池人口合计，是征税与征兵的根基。' },
         { l: '面积', v: fmtAreaBrief(st.area), c: C.ink, tip: `疆域 ${st.cities} 城 · 人口 ${fmtPop(st.pop)} · 精确面积 ${fmtArea(st.area)}` },
       ];
-      const cw = 93; const cgap = 2;
+      const cw = Math.floor((1240 - 18) / cells.length) - 2; const cgap = 2;
       cells.forEach((cl, i) => {
         const x = 18 + i * (cw + cgap); const y = 62; const w = cw; const h = 32;
         if (i > 0) { ctx.beginPath(); ctx.moveTo(x - 2, y + 5); ctx.lineTo(x - 2, y + h - 5); ctx.strokeStyle = 'rgba(42,33,24,.09)'; ctx.lineWidth = 1; ctx.stroke(); }
-        const isLink = cl.key === 'tax' || cl.key === 'gdp';
-        txt(ctx, cl.l, x + 5, y + 10, { size: (isLink || cl.l.length > 4) ? 8.2 : 9, color: isLink ? C.jade : C.faint, maxW: w - 4 });
+        const isLink = !!cl.key;
+        txt(ctx, cl.l, x + 4, y + 10, { size: (cl.l.length > 4 ? 7.6 : (isLink ? 8.2 : 8.8)), color: isLink ? C.jade : C.faint, maxW: w - 3 });
         const vs = String(cl.v);
-        txt(ctx, vs, x + 5, y + 26, { size: vs.length > 10 ? 9.2 : (vs.length > 7 ? 10.4 : 12.4), weight: 700, color: cl.c, maxW: w - 4 });
-        G.hot(x, y, w, h, () => { if (cl.key === 'tax') G.modal = { t: 'tax' }; else if (cl.key === 'gdp') G.modal = { t: 'gdp' }; else G.toast(cl.tip || cl.l); });
+        txt(ctx, vs, x + 4, y + 26, { size: vs.length > 10 ? 8.2 : (vs.length > 7 ? 9.2 : (vs.length > 5 ? 10.4 : 11.8)), weight: 700, color: cl.c, maxW: w - 3 });
+        G.hot(x, y, w, h, () => {
+          if (cl.key === 'tax' || cl.key === 'eco') G.modal = { t: 'country', open: 'economy', wantOpen: 'economy', _openAnim: 0, polPage: 0 };
+          else if (cl.key === 'politics') G.modal = { t: 'country', open: 'politics', wantOpen: 'politics', _openAnim: 0, polPage: 0 };
+          else if (cl.key === 'mil') G.modal = { t: 'country', open: 'military', wantOpen: 'military', _openAnim: 0, polPage: 0 };
+          else G.toast(cl.tip || cl.l);
+        });
       });
 
       // 左侧留白：图例小笺（都城 / 我军 / 其他势力）
@@ -7237,9 +8026,9 @@
         { l: '劝农', s: onceA.farm ? '本局已用' : '每局一次·粮草', k: 'farm', used: onceA.farm },
         { l: '兴商', s: onceA.trade ? '本局已用' : '每局一次·白银', k: 'trade', used: onceA.trade },
         { l: '征兵', s: rPlan.add > 0 ? `本次 +${fmtTroops(rPlan.add)}` : '银粮不足', k: 'recruit' }, { l: '安抚', s: '民心·民变', k: 'soothe' },
-        { l: '调兵', s: '州域调遣', k: 'troop' }, { l: '施政', s: '百策合一', k: 'policy' },
+        { l: '调兵', s: '州域调遣', k: 'troop' }, { l: '国家', s: '政策·经济·军事', k: 'country' },
         { l: '修桥', s: fmtCostSub(120 * SILVER_SCALE), k: 'bridge' }, { l: '修兵营', s: fmtCostSub(160 * SILVER_SCALE), k: 'barracks' },
-        { l: '修补给', s: fmtCostSub(140 * SILVER_SCALE), k: 'supply' }, { l: '外交', s: '结盟·朝贡', k: 'diplo' },
+        { l: '修补给', s: fmtCostSub(140 * SILVER_SCALE), k: 'supply' }, { l: '外交', s: '结盟·朝贡', k: 'countryDip' },
       ];
       acts.forEach((a, i) => {
         const x = 20 + i * 86; const dis = S.finished || !!a.used;
@@ -7325,10 +8114,10 @@
       let atk = 1 + S.mod.atk;
       atk *= 1 + fr.bridge * 0.03 + fr.supply * 0.04 + fr.barracks * 0.02;
       atk *= 1 + S.tech / 320 + S.influence / 600 + S.prestige / 450;
-      atk *= 1 + scGeneralRegionBonus(S, fromId).atk;
+      atk *= 1 + scGeneralRegionBonus(S, fromId).atk + (scOfficialEffects(S).atkMul || 0) + (scFactionEffects(S).atkMul || 0);
       const attP = Math.round(fr.troops * 0.68) * atk;
       let def = 1.05 * (1 + tr.barracks * 0.08 + (tr.supply > 0 ? 0.03 : 0));
-      if (tr.owner === 'p') def *= 1 + scProtectorateDef(S, toId) + scGeneralRegionBonus(S, toId).def;
+      if (tr.owner === 'p') def *= 1 + scProtectorateDef(S, toId) + scGeneralRegionBonus(S, toId).def + (scOfficialEffects(S).defMul || 0);
       const defP = tr.troops * def;
       return clamp(Math.round((attP / Math.max(1, attP + defP)) * 100), 5, 95);
     }
@@ -7387,12 +8176,14 @@
       const mcost = cityMarchCost(S, from, i);
       G.toast(`${c[0]}（${scOwnerName(S, owner)}）· 自 ${CITIES[from][0]} 出征军费 ${fmtSilver(mcost)} · 行军约 ${scMarchDays(scCityDistRaw(from, i), S.regions[CITIES[from][2]])} 日 · 点右下「进攻」出兵`);
     }
-    function scCityAttack(G, from, to, stratId, troops) {
+    function scCityAttack(G, from, to, stratId, troops, opt) {
+      opt = opt || {};
       const S = G.scen; if (!S || S.finished) return null;
       if (!duelGuard(G, S)) return null;
       const garFrom = S.cGar[from] || 0;
       const outTroops = troops != null ? Math.round(Number(troops)) : Math.round(garFrom * 0.7);
       if (!(outTroops >= 1) || outTroops > garFrom - 1) { G.modal = null; G.toast(`${CITIES[from][0]}可出战兵力不足`); return null; }
+      if (stratId === 'surprise' && outTroops > SNEAK_MAX_TROOPS) { G.toast(`偷袭军队规模上限 ${fmtTroops(SNEAK_MAX_TROOPS)}（5 万），请减少出战兵力或改选兵法`); return null; }
       if (G.playSfx) G.playSfx('attack');
       const strat = stratId === 'surprise' ? SURPRISE : (stratId ? STRATAGEMS.find((x) => x.id === stratId) : null);
       const silverCost = strat ? (strat.sneak ? 80 : 120) * SILVER_SCALE : 0;
@@ -7408,8 +8199,16 @@
       S.gold -= totalCost;
       const m = scStartCityMarch(G, S, 'p', from, to, { stratId: strat ? strat.id : null, troops: outTroops });
       if (!m) { S.gold += totalCost; G.modal = null; G.toast('该城守军不足，无法出征'); return null; }
+      if (opt.pincer) {
+        const pp = scFindPincerPartner(S, from, to, 'city');
+        if (pp) {
+          const avail = Math.max(0, Math.floor((S.cGar[pp.id] || 0) - 2 * TROOP_SCALE));
+          const take = Math.min(pp.troops, avail);
+          if (take > 0) { S.cGar[pp.id] = Math.max(1, (S.cGar[pp.id] || 0) - take); m.pincer = { kind: 'city', id: pp.id, troops: take }; scLog(S, `前后夹击：另遣${pp.name}守军 ${fmtTroops(take)} 人夹击${toName}`); }
+        }
+      }
       G.modal = null; S.attackPick = false; S.attackTarget = null; S.selCity = from;
-      G.toast(`大军开拔！自${fromName}攻${toName} · 行军约 ${m.totalDays} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%`);
+      G.toast(`大军开拔！自${fromName}攻${toName} · 行军约 ${m.totalDays} 日 · 伏击风险 ${Math.round(m.ambushRisk * 100)}%${m.pincer ? ' · 前后夹击' : ''}${m.mountainLoss ? ` · 翻山损兵 ${fmtTroops(m.mountainLoss)}` : ''}`);
       if (G.playSfx) G.playSfx('march');
       scFxBurst(G, C.gold);
       saveAutoScenario(G, S, true);
@@ -7419,6 +8218,319 @@
     // =====================================================================
     // 弹窗
     // =====================================================================
+    // ===== 国家（六栏折叠展开）/ 官员任免 / 案件 / 天灾人祸 弹窗 =====
+    function scCountrySummary(S, id) {
+      if (id === 'policy') return `已行 ${ (S.owned || []).length } / ${scAllPolicies(S).length} 策 · 不限次数`;
+      if (id === 'economy') { const g = scGDP(S); return `GDP ${fmtSilver(g.total)} · 税率 ${Math.round(S.taxRate)}% · 腐败 ${Math.round(S.corruption || 0)}%`; }
+      if (id === 'tech') { const e = scOfficialEffects(S); return `科技 ${Math.round(S.tech)} · 每月 +${((S.mod.techTurn || 0) + (e.techTurn || 0) + (S.attraction > 65 ? 1 : 0)).toFixed(1)}`; }
+      if (id === 'military') return `军队 ${fmtTroops(scGrandTroops(S))} 人 · 军心 ${Math.round(S.armyMorale || 0)} · 俘虏 ${fmtTroops(S.prisoners || 0)}`;
+      if (id === 'diplo') { const rel = S.relations || {}; const war = Object.keys(rel).filter((f) => rel[f].status === 'war').length; const ally = Object.keys(rel).filter((f) => rel[f].status === 'ally').length; return `盟邦 ${ally} · 交战 ${war}`; }
+      if (id === 'politics') return `威望 ${Math.round(S.prestige)} · 腐败 ${Math.round(S.corruption || 0)}% · 官员 ${OFFICE_ORDER.filter((k) => S.offices && S.offices[k]).length}/7 · 案件 ${(S.cases || []).length}`;
+      return '';
+    }
+    function scDrawCountryBody(S, sec, bx, by, bw, bh, m, interactive) {
+      const hot = (x, y, w, h, fn) => { if (interactive) G.hot(x, y, w, h, fn); };
+      if (sec === 'policy') {
+        const all = scAllPolicies(S); const per = 4; const pages = Math.max(1, Math.ceil(all.length / per));
+        const page = clamp(Number(m.polPage) || 0, 0, pages - 1); m.polPage = page;
+        txt(ctx, `已颁行 ${(S.owned || []).length} / ${all.length} 策 · 国库白银 ${fmtSilver(S.gold)} · 点「颁行」即刻生效并触发新政动画`, bx, by + 2, { size: 11, color: C.ink2, maxW: bw - 10 });
+        all.slice(page * per, page * per + per).forEach((p, i) => {
+          const col = i % 2; const row = Math.floor(i / 2);
+          const x = bx + col * 442; const y = by + 14 + row * 88; const w = 434; const h = 80;
+          const owned = (S.owned || []).includes(p.id); const cost = scPolicyCost(p);
+          rr(ctx, x, y, w, h, 10); ctx.fillStyle = owned ? 'rgba(61,107,92,.12)' : 'rgba(42,33,24,.055)'; ctx.fill();
+          ctx.lineWidth = 1; ctx.strokeStyle = owned ? 'rgba(61,107,92,.42)' : 'rgba(176,138,62,.28)'; ctx.stroke();
+          txt(ctx, p.name, x + 12, y + 22, { size: 15, weight: 700, color: C.ink, maxW: 280 });
+          txt(ctx, `银 ${fmtSilverBrief(cost)}`, x + w - 12, y + 22, { size: 11, align: 'right', color: S.gold < cost ? C.red : C.ink2, maxW: 120 });
+          wrapText(ctx, scPolicyDesc(p), x + 12, y + 42, w - 108, 14, { size: 10.2, color: C.ink2 });
+          if (owned) txt(ctx, '✓ 已颁行', x + w - 18, y + 60, { size: 11.5, align: 'right', color: C.jade, weight: 700 });
+          else {
+            const dis = S.gold < cost || S.finished;
+            btn(ctx, { x: x + w - 88, y: y + 40, w: 76, h: 28 }, '颁 行', { primary: !dis, size: 12.5, disabled: dis });
+            if (!dis) hot(x + w - 88, y + 40, 76, 28, () => scPolicyApply(G, p.id));
+          }
+        });
+        const py = by + 204;
+        btn(ctx, { x: bx + 4, y: py, w: 82, h: 26 }, '‹ 上页', { size: 11, disabled: page <= 0 });
+        if (page > 0) hot(bx + 4, py, 82, 26, () => { m.polPage = page - 1; });
+        txt(ctx, `${page + 1} / ${pages}`, bx + 170, py + 18, { size: 11, align: 'center', color: C.faint });
+        btn(ctx, { x: bx + 180, y: py, w: 82, h: 26 }, '下页 ›', { size: 11, disabled: page >= pages - 1 });
+        if (page < pages - 1) hot(bx + 180, py, 82, 26, () => { m.polPage = page + 1; });
+        btn(ctx, { x: bx + bw - 170, y: py, w: 170, h: 26 }, '打开完整百策策册', { size: 11.5 });
+        hot(bx + bw - 170, py, 170, 26, () => { G.modal = { t: 'policy', page: 0 }; });
+      } else if (sec === 'economy') {
+        const g = scGDP(S); const eff = scOfficialEffects(S);
+        const boxes = [
+          ['国库白银', fmtSilver(S.gold), C.ink],
+          ['国库粮草', fmtFood(S.food), C.ink],
+          ['黄金储备', Math.floor(S.goldOZ) + ' 两', C.gold],
+          ['预计年税', fmtSilver(scTaxIncome(S)), C.jade],
+        ];
+        boxes.forEach((b, i) => {
+          const x = bx + i * 170; rr(ctx, x, by + 2, 162, 52, 10); ctx.fillStyle = 'rgba(42,33,24,.05)'; ctx.fill();
+          txt(ctx, b[0], x + 12, by + 20, { size: 10.2, color: C.faint });
+          txt(ctx, b[1], x + 12, by + 42, { size: 15, weight: 700, color: b[2], maxW: 142 });
+        });
+        txt(ctx, `国民生产总值 GDP ${fmtSilver(g.total)} = 农业 ${fmtSilver(g.agri)} + 手工业 ${fmtSilver(g.craft)} + 商业 ${fmtSilver(g.commerce)}`, bx, by + 78, { size: 11.8, weight: 700, color: C.ink, maxW: bw - 6 });
+        txt(ctx, `都护府/武将/官员产值加成 +${Math.round((g.gdpBonus + g.officialMul) * 100)}% · 腐败折损 -${Math.round(g.corrPenalty * 100)}% · 贸易系数 ×${g.trade.toFixed(2)} · 民心稳定 ×${g.stability.toFixed(2)}`, bx, by + 100, { size: 10.5, color: C.ink2, maxW: bw - 6 });
+        rr(ctx, bx, by + 116, bw, 72, 10); ctx.fillStyle = 'rgba(158,47,37,.05)'; ctx.fill();
+        txt(ctx, `当前税率：${Math.round(S.taxRate)}%`, bx + 16, by + 142, { size: 14, weight: 700, color: C.red });
+        txt(ctx, `调整税率将影响年税与民心：预估年税 ${fmtSilver(scTaxIncome(S))}（每年正月岁首自动征收一次）`, bx + 16, by + 166, { size: 10.8, color: C.ink2, maxW: 520 });
+        btn(ctx, { x: bx + 590, y: by + 130, w: 74, h: 30 }, '税率 -5%', { size: 11.5 });
+        hot(bx + 590, by + 130, 74, 30, () => { S.taxRate = clamp(S.taxRate - 5, 5, 35); G.toast(`税率调整为 ${Math.round(S.taxRate)}%`); });
+        btn(ctx, { x: bx + 672, y: by + 130, w: 74, h: 30 }, '税率 +5%', { size: 11.5 });
+        hot(bx + 672, by + 130, 74, 30, () => { S.taxRate = clamp(S.taxRate + 5, 5, 35); G.toast(`税率调整为 ${Math.round(S.taxRate)}%`); });
+        const protN = S.protectorates ? Object.keys(S.protectorates).length : 0;
+        txt(ctx, `都护府 ${protN} 座（州域税收 +15%） · 腐败 ${Math.round(S.corruption || 0)}%（每 10 点约削减 4% 收入） · 官员财政加成 +${Math.round((eff.incomeMul || 0) * 100)}%`, bx, by + 218, { size: 11, color: C.ink2, maxW: bw - 6 });
+        txt(ctx, `提示：经济受「大司农」等官员政略、税率、腐败、商贸政策与都护府共同影响；点顶栏「年税/国民生产总值」也直接展开本栏。`, bx, by + 242, { size: 10.3, color: C.faint, maxW: bw - 6 });
+      } else if (sec === 'tech') {
+        const eff = scOfficialEffects(S); const fe = scFactionEffects(S);
+        rr(ctx, bx, by + 2, bw, 82, 10); ctx.fillStyle = 'rgba(61,107,92,.08)'; ctx.fill();
+        txt(ctx, `科技 ${Math.round(S.tech)} / 100`, bx + 16, by + 28, { size: 17, weight: 800, color: C.jade });
+        bar(ctx, bx + 16, by + 42, bw - 32, 12, (S.tech || 0) / 100, C.jade);
+        txt(ctx, `每月增长：基础 ${((S.mod.techTurn || 0) + (S.attraction > 65 ? 1 : 0) + (S.tech < 60 ? 0.1 : 0)).toFixed(1)} · 官员 ${(eff.techTurn || 0).toFixed(1)} · 派别 ${(fe.techTurn || 0).toFixed(1)} · 科技 += 税收、征兵与战力`, bx + 16, by + 74, { size: 10.6, color: C.ink2, maxW: bw - 30 });
+        const cost = scWan(40);
+        btn(ctx, { x: bx + 20, y: by + 108, w: 230, h: 38 }, `投入科研（${fmtSilverBrief(cost)} → 科技 +3）`, { primary: S.gold >= cost, size: 13, disabled: S.gold < cost });
+        if (S.gold >= cost) hot(bx + 20, by + 108, 230, 38, () => scInvestTech(G));
+        txt(ctx, `吸引力 ${Math.round(S.attraction)} · 影响力 ${Math.round(S.influence)} · 当前科技减税负/增战力：科技每 10 点提升税收与战力`, bx + 270, by + 128, { size: 11.2, color: C.ink2, maxW: 560 });
+        txt(ctx, `太常等文教官员可提升科技月增速；科技高于 60 后增速放缓。`, bx, by + 178, { size: 10.6, color: C.faint, maxW: bw - 10 });
+      } else if (sec === 'military') {
+        const total = scGrandTroops(S); const am = Math.round(S.armyMorale || 0);
+        const rate = am < 50 ? clamp((50 - am) * 0.0009, 0, 0.06) : 0; const deserters = Math.round(total * rate);
+        rr(ctx, bx, by + 2, bw, 62, 10); ctx.fillStyle = 'rgba(158,47,40,.06)'; ctx.fill();
+        txt(ctx, `当前军队人数：${fmtTroops(total)} 人`, bx + 16, by + 25, { size: 16, weight: 800, color: C.red });
+        txt(ctx, `军心 ${am} / 100 · ${am < 50 ? `军心低落：每月约逃兵 ${fmtTroops(deserters)} 人（逃兵率 ${(rate * 100).toFixed(1)}%）` : '军心稳固，无逃兵之虞'}`, bx + 16, by + 48, { size: 11.2, color: am < 50 ? C.red : C.jade, maxW: bw - 30 });
+        bar(ctx, bx + 520, by + 18, 300, 10, am / 100, am < 50 ? C.red : C.jade);
+        txt(ctx, `俘虏：${fmtTroops(S.prisoners || 0)} 人 · 全民皆兵政策：${(S.owned || []).includes('lib_mil_全民皆兵') ? '已颁行（征兵+50%/军心+8）' : '未颁行'} · 偷袭：上限5万/遇伏-50%/行军+50%`, bx, by + 88, { size: 11, color: C.ink2, maxW: bw - 6 });
+        btn(ctx, { x: bx, y: by + 104, w: 128, h: 32 }, '大征兵', { size: 12.5, primary: true }); hot(bx, by + 104, 128, 32, () => scAction(G, 'recruit'));
+        btn(ctx, { x: bx + 136, y: by + 104, w: 120, h: 32 }, '行军队列', { size: 12 }); hot(bx + 136, by + 104, 120, 32, () => { G.modal = { t: 'marches' }; });
+        btn(ctx, { x: bx + 264, y: by + 104, w: 120, h: 32 }, '州域调兵', { size: 12 }); hot(bx + 264, by + 104, 120, 32, () => scAction(G, 'troop'));
+        btn(ctx, { x: bx + 392, y: by + 104, w: 150, h: 32 }, '修兵营（先选州域）', { size: 11.5 }); hot(bx + 392, by + 104, 150, 32, () => { G.modal = null; scBuild(G, 'barracks'); });
+        txt(ctx, '俘虏处置', bx, by + 160, { size: 11.5, weight: 700, color: C.red });
+        const pr = Math.max(0, Math.round(S.prisoners || 0));
+        btn(ctx, { x: bx + 76, y: by + 144, w: 150, h: 30 }, pr > 0 ? '招降俘虏（耗粮）' : '招降俘虏', { size: 11.5, disabled: pr <= 0 }); if (pr > 0) hot(bx + 76, by + 144, 150, 30, () => scRecruitPrisoners(G));
+        btn(ctx, { x: bx + 234, y: by + 144, w: 140, h: 30 }, pr > 0 ? '赎卖俘虏（得银）' : '赎卖俘虏', { size: 11.5, disabled: pr <= 0 }); if (pr > 0) hot(bx + 234, by + 144, 140, 30, () => scRansomPrisoners(G));
+        btn(ctx, { x: bx + 382, y: by + 144, w: 140, h: 30 }, pr > 0 ? '释放俘虏（威望）' : '释放俘虏', { size: 11.5, disabled: pr <= 0 }); if (pr > 0) hot(bx + 382, by + 144, 140, 30, () => scReleasePrisoners(G));
+        txt(ctx, `前线战报：当前行军 ${(S.marches || []).length} 支 · 城池守军已计入军队总数 · 攻下敌城可掠获银粮与俘虏 · 前后夹击/三路设围可在出征与行军面板使用`, bx, by + 202, { size: 10.5, color: C.faint, maxW: bw - 6 });
+      } else if (sec === 'diplo') {
+        const fids = Object.keys(S.factions || {}).filter((fid) => !S.factions[fid].neutral && !S.factions[fid].human);
+        const stName = { war: '交战', ally: '盟邦', nap: '互不侵犯', peace: '和平', tribute: '朝贡' };
+        fids.slice(0, 4).forEach((fid, i) => {
+          const y = by + 4 + i * 48; const f = S.factions[fid]; const rel = S.relations[fid] || { status: 'peace', score: 38 };
+          rr(ctx, bx, y, bw, 42, 9); ctx.fillStyle = 'rgba(42,33,24,.045)'; ctx.fill();
+          txt(ctx, f.name, bx + 12, y + 18, { size: 13.5, weight: 700, color: C.ink, maxW: 120 });
+          txt(ctx, `${stName[rel.status] || rel.status} · 关系 ${Math.round(rel.score)}`, bx + 12, y + 34, { size: 10.4, color: rel.status === 'war' ? C.red : C.ink2 });
+          const bxr = bx + bw - 240; let x = bxr;
+          [['gift', '通好'], ['ally', '结盟'], ['war', '宣战']].forEach((a) => {
+            const dis = a[0] === 'war' && rel.status === 'war';
+            btn(ctx, { x, y: y + 8, w: 72, h: 26 }, dis ? '交战中' : a[1], { size: 10.8, disabled: dis });
+            if (!dis) hot(x, y + 8, 72, 26, () => scDiploAction(G, fid, a[0]));
+            x += 78;
+          });
+        });
+        if (!fids.length) txt(ctx, '四夷宾服，天下无外患', bx + 20, by + 80, { size: 13, color: C.ink2 });
+        btn(ctx, { x: bx + bw - 170, y: by + 216, w: 170, h: 30 }, '打开外交详情', { size: 12 }); hot(bx + bw - 170, by + 216, 170, 30, () => { G.modal = { t: 'diplo', page: 0 }; });
+        txt(ctx, `大鸿胪在任时外交基础 +6 · 高威望与影响力更易结盟 · 朝贡国岁岁来朝`, bx, by + 236, { size: 10.5, color: C.faint, maxW: bw - 200 });
+      } else if (sec === 'politics') {
+        const eff = scOfficialEffects(S); const cf = S.courtFactions || {};
+        txt(ctx, `威望 ${Math.round(S.prestige)} · 民心 ${Math.round(scEffectiveMorale(S))} · 腐败 ${Math.round(S.corruption || 0)}% · 军心 ${Math.round(S.armyMorale || 0)} · 在任官员 ${OFFICE_ORDER.filter((k) => S.offices && S.offices[k]).length}/7`, bx, by + 4, { size: 11.8, weight: 700, color: C.ink, maxW: bw - 4 });
+        COURT_FACTION_ORDER.forEach((fk, i) => {
+          const x = bx + i * 222; const fd = COURT_FACTIONS[fk]; const v = clamp(Math.round(cf[fk] || 0), 0, 100);
+          txt(ctx, `${fd.name} ${v}`, x, by + 28, { size: 11, weight: 700, color: fd.color });
+          bar(ctx, x, by + 36, 196, 7, v / 100, fd.color);
+          if (v >= 60) txt(ctx, '支持高涨 · 生效', x + 196, by + 28, { size: 9, align: 'right', color: C.jade });
+        });
+        OFFICE_ORDER.forEach((oid, i) => {
+          const col = i % 4; const row = Math.floor(i / 4);
+          const x = bx + col * 219; const y = by + 58 + row * 34; const o = scOfficialOfOffice(S, oid); const od = OFFICES[oid];
+          const active = o && o.office === oid;
+          rr(ctx, x, y, 212, 28, 8); ctx.fillStyle = active ? 'rgba(61,107,92,.13)' : 'rgba(42,33,24,.05)'; ctx.fill();
+          txt(ctx, `${od.name}：${o ? o.name : '空缺'}`, x + 8, y + 18, { size: 10.5, weight: 700, color: active ? C.jade : C.ink2, maxW: 196 });
+        });
+        btn(ctx, { x: bx, y: by + 136, w: 176, h: 32 }, '官员任免 · 抄家', { primary: true, size: 12.5 }); hot(bx, by + 136, 176, 32, () => { G.modal = { t: 'officials', opPage: 0 }; });
+        btn(ctx, { x: bx + 186, y: by + 136, w: 156, h: 32 }, `案件审理（${(S.cases || []).length}）`, { size: 12.5, primary: (S.cases || []).length > 0 }); hot(bx + 186, by + 136, 156, 32, () => { G.modal = { t: 'court', page: 0 }; });
+        btn(ctx, { x: bx + 352, y: by + 136, w: 156, h: 32 }, '查看百官与派别', { size: 12 }); hot(bx + 352, by + 136, 156, 32, () => { G.modal = { t: 'officials', opPage: 0 }; });
+        txt(ctx, '官员特有政略仅在对应官职生效，如诸葛亮任丞相：腐败永久≤10、收入+20%、攻击+20%、民心+10；他职不生效。', bx, by + 188, { size: 10.3, color: C.ink2, maxW: bw - 6 });
+        txt(ctx, `官员随年龄增长，寿元尽则病逝（当前平均年龄 ${Math.round((S.officials || []).filter((o) => o.alive !== false).reduce((a, o) => a + o.age, 0) / Math.max(1, (S.officials || []).filter((o) => o.alive !== false).length))} 岁）；「抄家」可籍没家产充实国库并震慑贪腐。`, bx, by + 212, { size: 10.1, color: C.faint, maxW: bw - 6 });
+        txt(ctx, `腐败影响：每 10 点削减约 4% 收入；御史大夫/清流官员/抄家可压低腐败；清流≥60 额外每月减 0.5 腐败，革新≥60 科技与收入增益，守旧≥60 稳定，军功≥60 军心与攻势增益。`, bx, by + 234, { size: 10.1, color: C.faint, maxW: bw - 6 });
+      }
+    }
+    function scDrawCountryModal(m, cx) {
+      const S = G.scen; if (!S) { G.modal = null; return; }
+      const now = G.time || 0; const dt = Math.min(0.05, Math.max(0, now - (m._lastT == null ? now : m._lastT))); m._lastT = now;
+      const target = m.wantOpen ? 1 : 0;
+      m._openAnim = clamp((m._openAnim || 0) + (target - (m._openAnim || 0)) * (1 - Math.exp(-dt * 7.2)), 0, 1);
+      if (m._openAnim < 0.01 && !m.wantOpen) { m.open = null; m._openAnim = 0; }
+      if (m._openAnim > 0.995) m._openAnim = 1;
+      panel(ctx, 178, 32, 924, 652, { fill: '#faf4e4', r: 18, lw: 2 });
+      drawGuochaoFrame(ctx, 188, 42, 904, 632, 'rgba(176,138,62,.5)');
+      txt(ctx, '国 家', cx, 68, { size: 24, align: 'center', weight: 800, color: C.red });
+      txt(ctx, `威望 ${Math.round(S.prestige)} · 当前军队 ${fmtTroops(scGrandTroops(S))} 人 · 国库 ${fmtSilver(S.gold)} · 粮草 ${fmtFood(S.food)} · 民心 ${Math.round(scEffectiveMorale(S))} · 腐败 ${Math.round(S.corruption || 0)}% · 军心 ${Math.round(S.armyMorale || 0)} · 俘虏 ${fmtTroops(S.prisoners || 0)}`, cx, 90, { size: 10.8, align: 'center', color: C.ink2, maxW: 840 });
+      btn(ctx, { x: 1010, y: 46, w: 64, h: 26 }, '关闭', { size: 12 });
+      G.hot(1010, 46, 64, 26, () => { G.modal = null; });
+      const SECS = [
+        { id: 'policy', name: '政策', seal: '策', color: C.red },
+        { id: 'economy', name: '经济', seal: '经', color: C.gold },
+        { id: 'tech', name: '科技', seal: '科', color: C.jade },
+        { id: 'military', name: '军事', seal: '军', color: C.red2 },
+        { id: 'diplo', name: '外交', seal: '外', color: C.blue },
+        { id: 'politics', name: '政治', seal: '政', color: C.gold },
+      ];
+      const x0 = 194; const w0 = 892; const headerH = 36; const gap = 4; const SEC_H = 296;
+      const smooth = (m._openAnim || 0) * (m._openAnim || 0) * (3 - 2 * (m._openAnim || 0));
+      const interactive = smooth > 0.80;
+      let y = 102;
+      SECS.forEach((sec) => {
+        const isOpen = m.open === sec.id;
+        rr(ctx, x0, y, w0, headerH, 10); ctx.fillStyle = isOpen ? 'rgba(158,47,40,.10)' : 'rgba(42,33,24,.05)'; ctx.fill();
+        if (isOpen) { ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(158,47,40,.38)'; ctx.stroke(); }
+        rr(ctx, x0 + 8, y + 6, 24, 24, 7); ctx.fillStyle = sec.color; ctx.fill();
+        txt(ctx, sec.seal, x0 + 20, y + 22, { size: 12, align: 'center', weight: 700, color: '#fff6e4' });
+        txt(ctx, sec.name, x0 + 42, y + 23, { size: 15, weight: 700, color: isOpen ? C.red : C.ink });
+        txt(ctx, scCountrySummary(S, sec.id), x0 + 104, y + 23, { size: 10.8, color: C.ink2, maxW: w0 - 160 });
+        txt(ctx, isOpen ? '▾' : '▸', x0 + w0 - 22, y + 23, { size: 14, align: 'center', color: C.faint });
+        G.hot(x0, y, w0, headerH, () => {
+          if (m.open === sec.id) m.wantOpen = null;
+          else { m.open = sec.id; m.wantOpen = sec.id; m._openAnim = 0; }
+        });
+        y += headerH + gap;
+        if (isOpen) {
+          const ch = Math.round(SEC_H * smooth);
+          if (ch > 2) {
+            ctx.save(); rr(ctx, x0 + 2, y - 2, w0 - 4, ch + 2, 10); ctx.clip();
+            scDrawCountryBody(S, sec.id, x0 + 12, y + 4, w0 - 24, SEC_H, m, interactive);
+            ctx.restore();
+            y += ch + gap;
+          }
+        }
+      });
+      txt(ctx, '点击栏目标题即可缓缓展开或收起 · 政策 / 经济 / 科技 / 军事 / 外交 / 政治 尽归「国家」一册', cx, 663, { size: 10.2, align: 'center', color: C.faint });
+    }
+    function scDrawOfficialsModal(m, cx) {
+      const S = G.scen; if (!S) { G.modal = null; return; }
+      panel(ctx, 156, 34, 968, 656, { fill: '#faf4e4', r: 18, lw: 2 });
+      drawGuochaoFrame(ctx, 166, 44, 948, 636, 'rgba(176,138,62,.5)');
+      txt(ctx, '官员任免 · 百官列传', cx, 74, { size: 23, align: 'center', weight: 800, color: C.red });
+      txt(ctx, `威望 ${Math.round(S.prestige)} · 民心 ${Math.round(scEffectiveMorale(S))} · 腐败 ${Math.round(S.corruption || 0)}% · 军心 ${Math.round(S.armyMorale || 0)} · 人岗相适方生效，各官员政略独一无二`, cx, 96, { size: 11, align: 'center', color: C.ink2, maxW: 760 });
+      btn(ctx, { x: 1046, y: 50, w: 62, h: 26 }, '关闭', { size: 12 }); G.hot(1046, 50, 62, 26, () => { G.modal = null; });
+      // 左：官位
+      rr(ctx, 172, 108, 452, 566, 12); ctx.fillStyle = 'rgba(42,33,24,.04)'; ctx.fill();
+      txt(ctx, '官 位（7）', 188, 128, { size: 13.5, weight: 700, color: C.red });
+      OFFICE_ORDER.forEach((oid, i) => {
+        const od = OFFICES[oid]; const o = scOfficialOfOffice(S, oid); const active = o && o.office === oid;
+        const x = 180; const y = 138 + i * 74; const w = 436; const h = 66;
+        rr(ctx, x, y, w, h, 10); ctx.fillStyle = active ? 'rgba(61,107,92,.10)' : 'rgba(42,33,24,.04)'; ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = active ? 'rgba(61,107,92,.42)' : 'rgba(176,138,62,.3)'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + 26, y + 25, 16, 0, Math.PI * 2); ctx.fillStyle = active ? C.jade : C.ink2; ctx.fill();
+        txt(ctx, od.seal, x + 26, y + 30, { size: 13.5, align: 'center', weight: 700, color: '#fff4de' });
+        txt(ctx, od.name, x + 50, y + 24, { size: 15, weight: 700, color: C.ink });
+        txt(ctx, o ? `${o.name}${active ? ' · 人岗相适' : ' · 才非其位（特效不生效）'}` : '空缺 · 请择贤任能', x + 50, y + 42, { size: 10.6, color: active ? C.jade : C.faint, maxW: 280 });
+        txt(ctx, o && active ? (o.desc || '') : (o ? `原官：${OFFICES[o.office].name} · ${o.desc || ''}` : od.desc), x + 12, y + 58, { size: 9.1, color: C.faint, maxW: 330 });
+        if (o) { btn(ctx, { x: x + w - 128, y: y + 10, w: 34, h: 24 }, '免', { size: 10.5 }); G.hot(x + w - 128, y + 10, 34, 24, () => scAssignOfficial(G, oid, null)); }
+        btn(ctx, { x: x + w - 88, y: y + 10, w: 78, h: 24 }, o ? '另选任' : '选任', { size: 11 }); G.hot(x + w - 88, y + 10, 78, 24, () => { G.modal = { t: 'officePick', office: oid, page: 0, parent: m }; });
+      });
+      // 右：官员
+      const alive = (S.officials || []).filter((o) => o.alive !== false);
+      rr(ctx, 638, 108, 470, 566, 12); ctx.fillStyle = 'rgba(42,33,24,.025)'; ctx.fill();
+      txt(ctx, `在朝官员（${alive.length}）`, 652, 128, { size: 13.5, weight: 700, color: C.red });
+      const per = 6; const pages = Math.max(1, Math.ceil(alive.length / per)); const page = clamp(Number(m.opPage) || 0, 0, pages - 1); m.opPage = page;
+      alive.slice(page * per, page * per + per).forEach((o, i) => {
+        const x = 646; const y = 138 + i * 84; const w = 454; const h = 78;
+        const assigned = OFFICE_ORDER.find((k) => S.offices && S.offices[k] === o.oid);
+        const active = assigned && assigned === o.office;
+        rr(ctx, x, y, w, h, 10); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(176,138,62,.42)'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + 24, y + 25, 15, 0, Math.PI * 2); ctx.fillStyle = active ? C.jade : C.ink2; ctx.fill();
+        txt(ctx, Array.from(o.name)[0] || '官', x + 24, y + 30, { size: 13, align: 'center', weight: 700, color: '#fff4de' });
+        txt(ctx, o.name, x + 46, y + 22, { size: 15.5, weight: 700, color: C.ink, maxW: 130 });
+        const fd = COURT_FACTIONS[o.faction] || { name: '朝臣', color: C.ink2 };
+        rr(ctx, x + 46 + Math.min(96, o.name.length * 16 + 4), y + 9, 38, 17, 8); ctx.fillStyle = 'rgba(42,33,24,.08)'; ctx.fill();
+        txt(ctx, fd.name, x + 46 + Math.min(96, o.name.length * 16 + 4) + 19, y + 21, { size: 9.5, align: 'center', weight: 700, color: fd.color });
+        txt(ctx, `年龄 ${o.age}/${o.lifespan} · ${OFFICES[o.office].name}出身 · ${assigned ? '现任 ' + OFFICES[assigned].name + (active ? '（生效）' : '（不对口）') : '在野'}`, x + 46, y + 40, { size: 10.1, color: active ? C.jade : C.ink2, maxW: 330 });
+        txt(ctx, `家产 ${o.wealth} 万两 · 政略：${o.desc || ''}`, x + 12, y + 60, { size: 9.4, color: C.faint, maxW: 350 });
+        btn(ctx, { x: x + w - 76, y: y + 10, w: 64, h: 24 }, '抄 家', { size: 11, primary: o.wealth >= 10 }); G.hot(x + w - 76, y + 10, 64, 24, () => scConfiscateOfficial(G, o.oid));
+      });
+      btn(ctx, { x: 658, y: 644, w: 86, h: 24 }, '‹ 上页', { size: 10.5, disabled: page <= 0 }); if (page > 0) G.hot(658, 644, 86, 24, () => { m.opPage = page - 1; });
+      txt(ctx, `${page + 1} / ${pages}`, 873, 659, { size: 10.5, align: 'center', color: C.faint });
+      btn(ctx, { x: 1002, y: 644, w: 86, h: 24 }, '下页 ›', { size: 10.5, disabled: page >= pages - 1 }); if (page < pages - 1) G.hot(1002, 644, 86, 24, () => { m.opPage = page + 1; });
+    }
+    function scDrawOfficePickModal(m, cx) {
+      const S = G.scen; if (!S) { G.modal = null; return; }
+      const p = m.parent || { t: 'officials', opPage: 0 }; const od = OFFICES[m.office]; if (!od) { G.modal = p; return; }
+      const alive = (S.officials || []).filter((o) => o.alive !== false);
+      alive.sort((a, b) => ((b.office === m.office ? 1 : 0) - (a.office === m.office ? 1 : 0)) || (a.name.localeCompare(b.name)));
+      const per = 8; const pages = Math.max(1, Math.ceil(alive.length / per)); const page = clamp(Number(m.page) || 0, 0, pages - 1); m.page = page;
+      panel(ctx, 246, 62, 788, 596, { fill: '#faf4e4', r: 18, lw: 2 });
+      drawGuochaoFrame(ctx, 256, 72, 768, 576, 'rgba(176,138,62,.5)');
+      txt(ctx, `选任 · ${od.name}`, cx, 102, { size: 23, align: 'center', weight: 800, color: C.red });
+      txt(ctx, `${od.desc} · 官员特有政略仅在对应官位生效（人岗相适方为绿色生效）`, cx, 126, { size: 11, align: 'center', color: C.ink2, maxW: 700 });
+      alive.slice(page * per, page * per + per).forEach((o, i) => {
+        const col = i % 2; const row = Math.floor(i / 2);
+        const x = 270 + col * 370; const y = 144 + row * 84; const w = 362; const h = 76;
+        const match = o.office === m.office; const assigned = OFFICE_ORDER.find((k) => S.offices && S.offices[k] === o.oid);
+        rr(ctx, x, y, w, h, 10); ctx.fillStyle = match ? '#fffaf0' : 'rgba(255,250,240,.72)'; ctx.fill();
+        ctx.lineWidth = match ? 1.5 : 1; ctx.strokeStyle = match ? 'rgba(61,107,92,.55)' : 'rgba(176,138,62,.35)'; ctx.stroke();
+        txt(ctx, o.name, x + 12, y + 22, { size: 15.5, weight: 700, color: C.ink, maxW: 120 });
+        txt(ctx, `${o.age}/${o.lifespan}岁 · ${(COURT_FACTIONS[o.faction] || {}).name || ''}`, x + 100, y + 22, { size: 10.2, color: C.ink2 });
+        txt(ctx, match ? '人岗相适 · 特有政略生效' : `出身${OFFICES[o.office].name} · 特有效果不生效`, x + w - 12, y + 22, { size: 9.6, align: 'right', weight: 700, color: match ? C.jade : C.faint });
+        txt(ctx, `政略：${o.desc || ''}`, x + 12, y + 42, { size: 9.8, color: C.ink2, maxW: w - 24 });
+        txt(ctx, assigned ? `现任：${OFFICES[assigned].name}（改任将免原职）` : '当前在野 · 可授此官', x + 12, y + 62, { size: 9.8, color: assigned ? C.red : C.faint, maxW: w - 76 });
+        btn(ctx, { x: x + w - 68, y: y + 46, w: 58, h: 24 }, '授 官', { primary: match, size: 10.5 });
+        G.hot(x, y, w, h, () => { if (scAssignOfficial(G, m.office, o.oid)) G.modal = p; });
+      });
+      btn(ctx, { x: 278, y: 496, w: 86, h: 28 }, '‹ 上页', { size: 11, disabled: page <= 0 }); if (page > 0) G.hot(278, 496, 86, 28, () => { m.page = page - 1; });
+      txt(ctx, `${page + 1} / ${pages}`, 493, 514, { size: 11, align: 'center', color: C.faint });
+      btn(ctx, { x: 622, y: 496, w: 86, h: 28 }, '下页 ›', { size: 11, disabled: page >= pages - 1 }); if (page < pages - 1) G.hot(622, 496, 86, 28, () => { m.page = page + 1; });
+      btn(ctx, { x: 278, y: 548, w: 140, h: 36 }, '空缺此职', { size: 12.5 }); G.hot(278, 548, 140, 36, () => { scAssignOfficial(G, m.office, null); G.modal = p; });
+      btn(ctx, { x: 850, y: 548, w: 140, h: 36 }, '返回', { size: 13 }); G.hot(850, 548, 140, 36, () => { G.modal = p; });
+    }
+    function scDrawCourtModal(m, cx) {
+      const S = G.scen; if (!S) { G.modal = null; return; }
+      const cases = Array.isArray(S.cases) ? S.cases : [];
+      panel(ctx, 280, 58, 720, 604, { fill: '#faf4e4', r: 18, lw: 2 });
+      drawGuochaoFrame(ctx, 290, 68, 700, 584, 'rgba(176,138,62,.5)');
+      txt(ctx, '案 件 审 理', cx, 100, { size: 23, align: 'center', weight: 800, color: C.red });
+      txt(ctx, `待审 ${cases.length} 件 · 审案加成 +${Math.round((scOfficialEffects(S).caseBonus || 0) * 100)}% · 廷尉/包拯/狄仁杰等可提升断案效果`, cx, 124, { size: 11, align: 'center', color: C.ink2, maxW: 640 });
+      btn(ctx, { x: 900, y: 74, w: 58, h: 26 }, '关闭', { size: 12 }); G.hot(900, 74, 58, 26, () => { G.modal = null; });
+      const per = 2; const pages = Math.max(1, Math.ceil(cases.length / per)); const page = clamp(Number(m.page) || 0, 0, pages - 1); m.page = page;
+      if (!cases.length) txt(ctx, '当前没有待审案件。地方讼狱渐息，百姓安居。', cx, 320, { size: 15, align: 'center', color: C.ink2 });
+      cases.slice(page * per, page * per + per).forEach((c, i) => {
+        const x = 300; const y = 138 + i * 208; const w = 680; const h = 198;
+        const o = c.accused ? scOfficialById(S, c.accused) : null;
+        rr(ctx, x, y, w, h, 12); ctx.fillStyle = 'rgba(42,33,24,.045)'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(176,138,62,.38)'; ctx.stroke();
+        txt(ctx, c.title, x + 16, y + 26, { size: 17, weight: 800, color: C.red, maxW: 300 });
+        txt(ctx, `${c.region || ''} · ${c.date || ''}${o ? ' · 涉事：' + o.name : ''}`, x + 160, y + 26, { size: 10.6, color: C.faint, maxW: 500 });
+        wrapText(ctx, c.desc || '', x + 16, y + 50, w - 32, 18, { size: 11.8, color: C.ink2 });
+        c.options.forEach((op, oi) => {
+          const ox = x + 14 + oi * 218; const oy = y + 112; const ow = 210; const oh = 72;
+          const ax = ox + 6; const ay = oy; const aw = ow - 12; const ah = oh;
+          rr(ctx, ax, ay, aw, ah, 9); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(158,47,40,.38)'; ctx.stroke();
+          txt(ctx, op.label, ax + 10, ay + 22, { size: 12.8, weight: 700, color: C.red, maxW: aw - 20 });
+          wrapText(ctx, op.desc || '', ax + 10, ay + 40, aw - 20, 14, { size: 9.9, color: C.ink2 });
+          G.hot(ax, ay, aw, ah, () => { scApplyCaseOption(G, c.id, oi); });
+        });
+      });
+      btn(ctx, { x: 310, y: 580, w: 86, h: 28 }, '‹ 上页', { size: 11, disabled: page <= 0 }); if (page > 0) G.hot(310, 580, 86, 28, () => { m.page = page - 1; });
+      txt(ctx, `${page + 1} / ${pages}`, 503, 598, { size: 11, align: 'center', color: C.faint });
+      btn(ctx, { x: 614, y: 580, w: 86, h: 28 }, '下页 ›', { size: 11, disabled: page >= pages - 1 }); if (page < pages - 1) G.hot(614, 580, 86, 28, () => { m.page = page + 1; });
+    }
+    function scDrawCalamityModal(m, cx) {
+      const S = G.scen; const cal = m.cal; if (!S || !cal) { G.modal = null; return; }
+      panel(ctx, 356, 132, 568, 438, { fill: '#faf4e4', r: 18, lw: 2 });
+      drawGuochaoFrame(ctx, 366, 142, 548, 418, 'rgba(176,138,62,.5)');
+      txt(ctx, cal.title, cx, 188, { size: 25, align: 'center', weight: 800, color: C.red });
+      txt(ctx, `发生地：${cal.regionName} · 天灾人祸，朝野震动`, cx, 214, { size: 12, align: 'center', color: C.ink2 });
+      wrapText(ctx, cal.desc || '', cx, 250, 480, 24, { size: 14, align: 'center', color: C.ink });
+      rr(ctx, 390, 306, 500, 64, 10); ctx.fillStyle = 'rgba(158,47,37,.06)'; ctx.fill();
+      txt(ctx, '灾情：粮草锐减 / 钱粮损失 / 民心军心动荡 / 民变压力上升', cx, 330, { size: 11.5, align: 'center', color: C.ink2, maxW: 460 });
+      txt(ctx, cal.cost && (cal.cost.silver || cal.cost.food) ? `赈济需：白银 ${fmtSilver(scWan(cal.cost.silver || 0))}${cal.cost.food ? ' · 粮草 ' + fmtFood(Math.round(cal.cost.food * 10 * FOOD_SCALE)) : ''}` : '无需钱粮，只需决断', cx, 352, { size: 11.5, align: 'center', color: C.ink2 });
+      const can = scCanRelieveCalamity(S, cal);
+      btn(ctx, { x: 406, y: 446, w: 216, h: 48 }, can ? cal.reliefLabel || '开仓赈灾' : '国库不足·无法赈济', { primary: can, size: 15, disabled: !can });
+      if (can) G.hot(406, 446, 216, 48, () => scResolveCalamity(G, true));
+      btn(ctx, { x: 656, y: 446, w: 180, h: 48 }, cal.skipLabel || '听天由命', { size: 15 });
+      G.hot(656, 446, 180, 48, () => scResolveCalamity(G, false));
+      txt(ctx, '赈济可将损失降至约三成五，并得民心威望；不赈则损失全额。', cx, 530, { size: 10.5, align: 'center', color: C.faint, maxW: 480 });
+    }
+
     function drawModal(t) {
       const m = G.modal; if (!m) return;
       G.hits = [];
@@ -7735,7 +8847,12 @@
         const maxOut = Math.max(0, Math.floor(srcGar - TROOP_SCALE));
         if (!(Number(m.ratio) > 0)) m.ratio = 0.68;
         const ratio = clamp(Number(m.ratio), 0.05, 1); m.ratio = ratio;
-        const att = maxOut > 0 ? Math.max(1, Math.min(maxOut, Math.round(srcGar * ratio))) : 0;
+        const isSneakA = m.strat === 'surprise';
+        const pInfoA = scFindPincerPartner(S, m.from, m.to, 'region');
+        let att = maxOut > 0 ? Math.max(1, Math.min(maxOut, Math.round(srcGar * ratio))) : 0;
+        if (isSneakA) att = Math.min(att, SNEAK_MAX_TROOPS);
+        const pincerT = (m.pincer && pInfoA) ? pInfoA.troops : 0;
+        const attTotal = att + pincerT;
         const remain = Math.max(0, srcGar - att);
         panel(ctx, 280, 66, 720, 588, { fill: '#faf4e4', r: 18, lw: 2 });
         drawGuochaoFrame(ctx, 290, 76, 700, 568, 'rgba(176,138,62,.5)');
@@ -7748,7 +8865,7 @@
         btn(ctx, { x: 854, y: 112, w: 132, h: 28 }, '选择出兵城', { size: 11 });
         G.hot(854, 112, 132, 28, () => { G.modal = { t: 'cityPick', mode: 'regionAttackFrom', parent: m, sort: 'dist', page: 0, filter: 'all' }; });
         txt(ctx, `目标：${to.name} · ${fac ? fac.name : '敌军'} · 守军 ${fmtTroops(tr.troops)} 人`, 312, 154, { size: 13, color: C.ink2, maxW: 656 });
-        txt(ctx, maxOut > 0 ? `出战兵力：${fmtTroops(att)} 人 / ${fmtTroops(srcGar)}（留守 ${fmtTroops(remain)}）` : '可出战兵力不足（需超过 1000 守军，且至少留守 1000）', 312, 180, { size: 13.5, weight: 700, color: maxOut > 0 ? C.red : C.ink2, maxW: 520 });
+        txt(ctx, maxOut > 0 ? `出战兵力：${fmtTroops(att)} 人 / ${fmtTroops(srcGar)}（留守 ${fmtTroops(remain)}）${isSneakA ? ' · 偷袭上限5万' : ''}${pincerT ? ` · 夹击另出 ${fmtTroops(pincerT)}` : ''}` : '可出战兵力不足（需超过 1000 守军，且至少留守 1000）', 312, 180, { size: 13.5, weight: 700, color: maxOut > 0 ? C.red : C.ink2, maxW: 620 });
         if (maxOut > 0) {
           const bx = 312; const by3 = 192; const bw = 460; const bh = 12;
           rr(ctx, bx, by3, bw, bh, 6); ctx.fillStyle = 'rgba(42,33,24,.09)'; ctx.fill();
@@ -7772,17 +8889,18 @@
         }
         const strat = m.strat === 'surprise' ? SURPRISE : (m.strat ? STRATAGEMS.find((x) => x.id === m.strat) : null);
         const mul = strat ? (1 + (strat.mul - 1) * 0.95) : 1;
-        let attP = att * (1 + S.mod.atk) * (1 + S.prestige / 450) * (1 + S.tech / 320) * (1 + fr.bridge * 0.03 + fr.supply * 0.04) * mul;
-        attP *= 1 + (srcCity != null ? scGeneralCityBonus(S, srcCity).atk : scGeneralRegionBonus(S, m.from).atk);
+        let attP = attTotal * (1 + S.mod.atk) * (1 + S.prestige / 450) * (1 + S.tech / 320) * (1 + fr.bridge * 0.03 + fr.supply * 0.04) * mul;
+        attP *= 1 + (srcCity != null ? scGeneralCityBonus(S, srcCity).atk : scGeneralRegionBonus(S, m.from).atk) + (scOfficialEffects(S).atkMul || 0) + (scFactionEffects(S).atkMul || 0);
+        if (pincerT > 0) attP *= 1.15;
         if (strat && strat.sneak) attP *= 1.36;
         if (S.mod.stratMul && strat) attP *= 1 + S.mod.stratMul;
         const bridgeCross = (inChinaRiver(to.nx, to.ny) || inChinaRiver(from.nx, from.ny)) && !fr.bridge;
         if (bridgeCross) attP *= 0.9;
         const defP = tr.troops * (1 + S.mod.def) * 1.05 * (1 + tr.barracks * 0.08) * (strat && strat.sneak ? 0.8 : 1);
-        const chance = att > 0 ? clamp(Math.round((attP / Math.max(1, attP + defP)) * 100), 5, 95) : 0;
+        const chance = attTotal > 0 ? clamp(Math.round((attP / Math.max(1, attP + defP)) * 100), 5, 95) : 0;
         const silverCost = strat ? (strat.sneak ? 80 : 120) * SILVER_SCALE : 0;
-        const mdays = scMarchDays(scRegionDistRaw(m.from, m.to), fr);
-        const mrisk = scMarchAmbushRisk(S, { kind: 'region', side: 'p', fromId: m.from, toId: m.to, baseDays: mdays });
+        const mdays = scMarchDays(scRegionDistRaw(m.from, m.to), fr, isSneakA ? 1.5 : 1);
+        const mrisk = scMarchAmbushRisk(S, { kind: 'region', side: 'p', fromId: m.from, toId: m.to, baseDays: mdays, opts: { surprise: isSneakA } });
         txt(ctx, `胜算约 ${chance}% · 行军 ${mdays} 日（伏击风险 ${Math.round(mrisk * 100)}%）· 军费 ${silverCost ? fmtSilver(silverCost) : '免'}${bridgeCross ? ' · 跨河 -10%' : ''}`, cx, 256, { size: 12.2, align: 'center', color: chance >= 55 ? C.jade : C.red, weight: 700, maxW: 680 });
         bar(ctx, cx - 180, 264, 360, 8, chance / 100, chance >= 55 ? C.jade : C.red);
         txt(ctx, '择兵法（三十六计 / 偷袭 / 正攻）', cx, 290, { size: 13.5, weight: 700, color: C.red });
@@ -7809,9 +8927,12 @@
         txt(ctx, `三十六计 ${page + 1}/6`, 478, 476, { size: 12, align: 'center', color: C.faint });
         btn(ctx, { x: 434, y: 458, w: 96, h: 28 }, '下一批 ›', { size: 12 });
         G.hot(434, 458, 96, 28, () => { m.page = (page + 1) % 6; });
+        btn(ctx, { x: 620, y: 456, w: 170, h: 28 }, pInfoA ? (m.pincer ? '前后夹击 ✓' : '前后夹击') : '前后夹击 · 无邻军', { size: 11.5, active: !!m.pincer, disabled: !pInfoA || att <= 0 });
+        if (pInfoA) G.hot(620, 456, 170, 28, () => { if (att > 0) m.pincer = !m.pincer; });
+        if (pInfoA) txt(ctx, `${pInfoA.name}另出 ${fmtTroops(pInfoA.troops)} 人`, 950, 474, { size: 10, align: 'right', color: C.faint, maxW: 150 });
         const canSend = att > 0 && S.gold >= silverCost;
         btn(ctx, { x: 430, y: 548, w: 210, h: 44 }, att > 0 ? `出 兵！（行军 ${mdays} 日）` : '请选择可用兵源', { primary: canSend, size: 16, disabled: !canSend });
-        if (canSend) G.hot(430, 548, 210, 44, () => scPlayerAttack(G, m.from, m.to, m.strat, { fromCity: srcCity, troops: att }));
+        if (canSend) G.hot(430, 548, 210, 44, () => scPlayerAttack(G, m.from, m.to, m.strat, { fromCity: srcCity, troops: att, pincer: !!m.pincer }));
         btn(ctx, { x: 660, y: 548, w: 140, h: 44 }, '按兵不动', { size: 15.5 });
         G.hot(660, 548, 140, 44, () => { G.modal = null; });
       } else if (m.t === 'cityAttack') {
@@ -7832,7 +8953,12 @@
         const maxOut = Math.max(0, Math.floor(garFrom - TROOP_SCALE));
         if (!(Number(m.ratio) > 0)) m.ratio = 0.7;
         const ratio = clamp(Number(m.ratio), 0.05, 1); m.ratio = ratio;
-        const att = maxOut > 0 ? Math.max(1, Math.min(maxOut, Math.round(garFrom * ratio))) : 0;
+        const isSneakC = m.strat === 'surprise';
+        const pInfoC = scFindPincerPartner(S, m.from, m.to, 'city');
+        let att = maxOut > 0 ? Math.max(1, Math.min(maxOut, Math.round(garFrom * ratio))) : 0;
+        if (isSneakC) att = Math.min(att, SNEAK_MAX_TROOPS);
+        const pincerT = (m.pincer && pInfoC) ? pInfoC.troops : 0;
+        const attTotal = att + pincerT;
         const remain = Math.max(0, garFrom - att);
         panel(ctx, 280, 66, 720, 588, { fill: '#faf4e4', r: 18, lw: 2 });
         drawGuochaoFrame(ctx, 290, 76, 700, 568, 'rgba(176,138,62,.5)');
@@ -7841,7 +8967,7 @@
         btn(ctx, { x: 846, y: 112, w: 140, h: 28 }, '更换出征城', { size: 11 });
         G.hot(846, 112, 140, 28, () => { G.modal = { t: 'cityPick', mode: 'attackFrom', parent: m, sort: 'dist', page: 0, filter: 'all' }; });
         txt(ctx, `目标：${ct[0]} · ${scOwnerName(S, ownT)} · 守军 ${fmtTroops(scCityGar(S, m.to))} 人`, 312, 154, { size: 13, color: C.ink2, maxW: 656 });
-        txt(ctx, maxOut > 0 ? `出战兵力：${fmtTroops(att)} 人 / ${fmtTroops(garFrom)}（留守 ${fmtTroops(remain)}）` : '可出战兵力不足（需超过 1000 守军，且至少留守 1000）', 312, 180, { size: 13.5, weight: 700, color: maxOut > 0 ? C.red : C.ink2, maxW: 520 });
+        txt(ctx, maxOut > 0 ? `出战兵力：${fmtTroops(att)} 人 / ${fmtTroops(garFrom)}（留守 ${fmtTroops(remain)}）${isSneakC ? ' · 偷袭上限5万' : ''}${pincerT ? ` · 夹击另出 ${fmtTroops(pincerT)}` : ''}` : '可出战兵力不足（需超过 1000 守军，且至少留守 1000）', 312, 180, { size: 13.5, weight: 700, color: maxOut > 0 ? C.red : C.ink2, maxW: 620 });
         if (maxOut > 0) {
           const bx = 312; const by3 = 192; const bw = 460; const bh = 12;
           rr(ctx, bx, by3, bw, bh, 6); ctx.fillStyle = 'rgba(42,33,24,.09)'; ctx.fill();
@@ -7865,16 +8991,16 @@
         }
         const strat = m.strat === 'surprise' ? SURPRISE : (m.strat ? STRATAGEMS.find((x) => x.id === m.strat) : null);
         let atkMul = (1 + S.mod.atk) * (1 + S.prestige / 450) * (1 + S.tech / 320) * (1 + rf.bridge * 0.03 + rf.supply * 0.04 + rf.barracks * 0.02);
-        atkMul *= 1 + scGeneralCityBonus(S, m.from).atk;
+        atkMul *= 1 + scGeneralCityBonus(S, m.from).atk + (scOfficialEffects(S).atkMul || 0) + (scFactionEffects(S).atkMul || 0);
         if (strat) { atkMul *= 1 + (strat.mul - 1) * 0.95; if (strat.sneak) atkMul *= 1.36; if (S.mod.stratMul) atkMul *= 1 + S.mod.stratMul; }
         let defMul = (rt.owner === 'p' ? 1 + S.mod.def : 1.02) * (1 + rt.barracks * 0.08 + rt.supply * 0.02) * (strat && strat.sneak ? 0.8 : 1);
-        if (ownT === 'p') defMul *= 1 + scProtectorateDef(S, REGIONS[ct[2]].id) + scGeneralCityBonus(S, m.to).def;
-        const attP = att * atkMul; const defP = S.cGar[m.to] * defMul;
-        const chance = att > 0 ? clamp(Math.round((attP / Math.max(1, attP + defP)) * 100), 5, 95) : 0;
+        if (ownT === 'p') defMul *= 1 + scProtectorateDef(S, REGIONS[ct[2]].id) + scGeneralCityBonus(S, m.to).def + (scOfficialEffects(S).defMul || 0);
+        const attP = attTotal * atkMul * (pincerT > 0 ? 1.15 : 1); const defP = S.cGar[m.to] * defMul;
+        const chance = attTotal > 0 ? clamp(Math.round((attP / Math.max(1, attP + defP)) * 100), 5, 95) : 0;
         const silverCost = strat ? (strat.sneak ? 80 : 120) * SILVER_SCALE : 0;
         const marchCost = cityMarchCost(S, m.from, m.to); const totalCost = marchCost + silverCost;
-        const mdays = scMarchDays(scCityDistRaw(m.from, m.to), rf);
-        const mrisk = scMarchAmbushRisk(S, { kind: 'city', side: 'p', fromId: REGIONS[cf[2]].id, toId: REGIONS[ct[2]].id, fromCity: m.from, toCity: m.to, baseDays: mdays });
+        const mdays = scMarchDays(scCityDistRaw(m.from, m.to), rf, isSneakC ? 1.5 : 1);
+        const mrisk = scMarchAmbushRisk(S, { kind: 'city', side: 'p', fromId: REGIONS[cf[2]].id, toId: REGIONS[ct[2]].id, fromCity: m.from, toCity: m.to, baseDays: mdays, opts: { surprise: isSneakC } });
         txt(ctx, `胜算约 ${chance}% · 行军 ${mdays} 日（伏击风险 ${Math.round(mrisk * 100)}%）· 军费 ${fmtSilver(totalCost)}${silverCost ? '（含计策银）' : ''}`, cx, 256, { size: 12.2, align: 'center', color: chance >= 55 ? C.jade : C.red, weight: 700, maxW: 680 });
         bar(ctx, cx - 180, 264, 360, 8, chance / 100, chance >= 55 ? C.jade : C.red);
         txt(ctx, '择兵法（三十六计 / 偷袭 / 正攻）', cx, 290, { size: 13.5, weight: 700, color: C.red });
@@ -7901,9 +9027,12 @@
         txt(ctx, `三十六计 ${page + 1}/6`, 478, 476, { size: 12, align: 'center', color: C.faint });
         btn(ctx, { x: 434, y: 458, w: 96, h: 28 }, '下一批 ›', { size: 12 });
         G.hot(434, 458, 96, 28, () => { m.page = (page + 1) % 6; });
+        btn(ctx, { x: 620, y: 456, w: 170, h: 28 }, pInfoC ? (m.pincer ? '前后夹击 ✓' : '前后夹击') : '前后夹击 · 无邻军', { size: 11.5, active: !!m.pincer, disabled: !pInfoC || att <= 0 });
+        if (pInfoC) G.hot(620, 456, 170, 28, () => { if (att > 0) m.pincer = !m.pincer; });
+        if (pInfoC) txt(ctx, `${pInfoC.name}另出 ${fmtTroops(pInfoC.troops)} 人`, 950, 474, { size: 10, align: 'right', color: C.faint, maxW: 150 });
         const canSend = att > 0 && S.gold >= totalCost;
         btn(ctx, { x: 410, y: 548, w: 210, h: 44 }, att <= 0 ? '请选择可用出征城' : (S.gold >= totalCost ? `出 兵！（行军 ${mdays} 日）` : `银两不足（需 ${fmtSilverBrief(totalCost)}）`), { primary: canSend, size: canSend ? 16 : 13, disabled: !canSend });
-        if (canSend) G.hot(410, 548, 210, 44, () => scCityAttack(G, m.from, m.to, m.strat, att));
+        if (canSend) G.hot(410, 548, 210, 44, () => scCityAttack(G, m.from, m.to, m.strat, att, { pincer: !!m.pincer }));
         btn(ctx, { x: 650, y: 548, w: 150, h: 44 }, '按兵不动', { size: 15.5 });
         G.hot(650, 548, 150, 44, () => { G.modal = null; });
       } else if (m.t === 'tax') {
@@ -7979,12 +9108,12 @@
         G.hot(800, 606, 150, 38, () => { G.modal = null; });
       } else if (m.t === 'marches') {
         const list = Array.isArray(S.marches) ? S.marches.slice() : [];
-        const cost = scAmbushCost();
+        const cost = scAmbushCost(); const encCost = scEncircleCost();
         panel(ctx, 270, 102, 740, 516, { fill: '#faf4e4', r: 18, lw: 2 });
         drawGuochaoFrame(ctx, 280, 112, 720, 496, 'rgba(176,138,62,.5)');
         txt(ctx, '行 军 队 列', cx, 148, { size: 24, align: 'center', weight: 700, color: C.red });
         txt(ctx, '发兵后需按路程行军，抵达才决战；途中可能遭敌军伏击。敌路行军可设伏击之！', cx, 174, { size: 12, align: 'center', color: C.ink2, maxW: 660 });
-        txt(ctx, `当前行军 ${list.length} 支 · 设伏耗银 ${fmtSilver(cost)} · 每年税额于正月入库`, cx, 194, { size: 11, align: 'center', color: C.faint });
+        txt(ctx, `当前行军 ${list.length} 支 · 设伏 ${fmtSilverBrief(cost)} · 三路设围 ${fmtSilverBrief(encCost)}（需据三州）· 每年正月收税`, cx, 194, { size: 10.6, align: 'center', color: C.faint, maxW: 680 });
         if (!list.length) {
           rr(ctx, 300, 226, 680, 260, 12); ctx.fillStyle = 'rgba(42,33,24,.045)'; ctx.fill();
           txt(ctx, '当前没有行军中的军队', cx, 340, { size: 18, align: 'center', weight: 700, color: C.ink2 });
@@ -7999,17 +9128,20 @@
             ctx.lineWidth = 1; ctx.strokeStyle = isP ? 'rgba(158,47,40,.28)' : 'rgba(47,93,138,.28)'; ctx.stroke();
             seal(ctx, 304, y + 16, sideName.slice(0, 1), 34, isP ? C.red : C.blue);
             txt(ctx, `${sideName} · ${label}`, 348, y + 22, { size: 14.5, weight: 700, maxW: 320, color: isP ? C.red : C.blue });
-            txt(ctx, `兵力 ${fmtTroops(mc.troops)} / ${fmtTroops(mc.initialTroops)} · 余 ${Math.max(0, mc.daysLeft)} 日 / 共 ${mc.totalDays} 日 · 伏击风险 ${Math.round((mc.ambushRisk || 0) * 100)}%${mc.ambushLoss ? ' · 已遇伏折损 ' + fmtTroops(mc.ambushLoss) : ''}`, 348, y + 43, { size: 10.4, color: C.ink2, maxW: 500 });
+            txt(ctx, `兵力 ${fmtTroops(mc.troops)} / ${fmtTroops(mc.initialTroops)} · 余 ${Math.max(0, mc.daysLeft)} 日 / 共 ${mc.totalDays} 日 · 伏击风险 ${Math.round((mc.ambushRisk || 0) * 100)}%${mc.ambushLoss ? ' · 已遇伏折损 ' + fmtTroops(mc.ambushLoss) : ''}${mc.pincer ? ' · 前后夹击' : ''}${mc.mountainLoss ? ' · 翻山损兵 ' + fmtTroops(mc.mountainLoss) : ''}`, 348, y + 43, { size: 10.2, color: C.ink2, maxW: 492 });
             const prog = clamp(1 - (mc.daysLeft - ((S.rt && S.rt.dayAcc) || 0) / RT_DAY_SEC) / Math.max(1, mc.totalDays), 0, 1);
             bar(ctx, 348, y + 53, 330, 7, prog, isP ? C.red : C.blue);
             if (isP) {
-              txt(ctx, mc.autoAmbushed ? '途中遇伏 · 继续进军' : '行军中 · 可能遭伏击', 914, y + 34, { size: 10.5, align: 'center', color: C.ink2, maxW: 108 });
+              txt(ctx, mc.autoAmbushed ? '途中遇伏 · 继续进军' : '行军中 · 可能遭伏击', 916, y + 34, { size: 10.5, align: 'center', color: C.ink2, maxW: 108 });
+            } else if (mc.encircled) {
+              txt(ctx, '已三路设围', 916, y + 34, { size: 10.5, align: 'center', color: '#6a3a8a', weight: 700, maxW: 108 });
             } else if (mc.playerAmbushed || mc.ambushed) {
-              txt(ctx, '已设伏 · 戒备', 914, y + 34, { size: 10.5, align: 'center', color: C.faint, maxW: 108 });
+              txt(ctx, '已设伏 · 戒备', 916, y + 34, { size: 10.5, align: 'center', color: C.faint, maxW: 108 });
             } else {
-              btn(ctx, { x: 864, y: y + 14, w: 104, h: 30 }, '设 伏', { primary: true, size: 13 });
-              G.hot(864, y + 14, 104, 30, () => { scPlayerAmbush(G, mc.id); });
-              txt(ctx, `耗银 ${fmtSilverBrief(cost)}`, 916, y + 58, { size: 8.8, align: 'center', color: C.faint });
+              btn(ctx, { x: 864, y: y + 8, w: 104, h: 24 }, '设 伏', { primary: true, size: 12.5 });
+              G.hot(864, y + 8, 104, 24, () => { scPlayerAmbush(G, mc.id); });
+              btn(ctx, { x: 864, y: y + 36, w: 104, h: 24 }, '三路设围', { size: 11.5 });
+              G.hot(864, y + 36, 104, 24, () => { scPlayerEncircle(G, mc.id); });
             }
           });
           if (list.length > 5) txt(ctx, `另有 ${list.length - 5} 支行军未列…`, cx, 594, { size: 11, align: 'center', color: C.faint });
@@ -8321,6 +9453,16 @@
           btn(ctx, { x: 640, y: 520, w: 130, h: 44 }, '取 消', { size: 14.5 });
           G.hot(640, 520, 130, 44, () => { G.modal = null; });
         }
+      } else if (m.t === 'country') {
+        scDrawCountryModal(m, cx);
+      } else if (m.t === 'officials') {
+        scDrawOfficialsModal(m, cx);
+      } else if (m.t === 'officePick') {
+        scDrawOfficePickModal(m, cx);
+      } else if (m.t === 'court') {
+        scDrawCourtModal(m, cx);
+      } else if (m.t === 'calamity') {
+        scDrawCalamityModal(m, cx);
       } else if (m.t === 'cityview') {
         const cid = clamp(Number(m.id) || 0, 0, CITIES.length - 1);
         const c = CITIES[cid]; const own = scCityOwner(S, cid); const rg = REGIONS[c[2]];
@@ -8706,10 +9848,10 @@
     G.leaveBattle = G.leaveDuel;
 
     // 测试/调试入口
-    G.debug = { ECON: { SILVER_SCALE, FOOD_SCALE, TROOP_SCALE, MIN_GARR }, scGDP, scMoveCityTroops, scAttackAmount, scCityToRegionDistRaw, scPushMapFx, scOpenCityMoveModal, scSetCityAmbush, scTryCityAmbush, scFoundedProtectorate, scProtectorateCost, scProtectorateDef, scIsBorderRegion, scAssignGeneral, scRecruitGeneral, scGeneralCityBonus, scGeneralRegionBonus, scGeneralCost, scGeneralAtCity, scGeneralAtRegion, scNormalizeGeneralState, scRosterForState, scTaxIncomeAt, scCollectAnnualTax, scAdvanceOneDay, scStartRegionMarch, scStartCityMarch, scMarchTickDay, scTryAutoAmbush, scPlayerAmbush, scAmbushCost, scMarchDays, scRegionDistRaw, scCityDistRaw, scPolicyCost, scAction, scBuild, scPlayerAttack, scCityAttack, scResolveAttack, scRegionWinChance, warSourceId, scFactionTint, scMoveTroops, scHandleCapitalLosses, scInitCapitalsForState, scBestRemainingCity, scPushTerrAnim, scRegionTerrItems, territoryAnimCanvasFor, scTerrAnimTick, cityLayoutFor, cityDisplayUV, cityMapUVFor, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS, scScenarioFactions, scFactionPreview, scPlayerFactionDefaultName, saveScenarioSlot, loadScenarioSlot, deleteScenarioSlot, loadScenarioSaves, restoreScenarioFromSave, saveAutoScenario, findLatestSaveForScenario, SAVE_SLOTS };
+    G.debug = { ECON: { SILVER_SCALE, FOOD_SCALE, TROOP_SCALE, MIN_GARR }, scGDP, scGrandTroops, scOfficialEffects, scFactionEffects, scEffectiveMorale, scAssignOfficial, scConfiscateOfficial, scYearlyOfficials, scSpawnCase, scApplyCaseOption, scTriggerCalamity, scResolveCalamity, scCanRelieveCalamity, scRecruitPrisoners, scRansomPrisoners, scReleasePrisoners, scAddPrisoners, scMonthlyDesertion, scCourtMonthlyTick, scLootCity, scLootRegion, scFindPincerPartner, scPlayerEncircle, scEncircleCost, scMountainCross, scInvestTech, scGrandTroops, scMoveCityTroops, scAttackAmount, scCityToRegionDistRaw, scPushMapFx, scOpenCityMoveModal, scSetCityAmbush, scTryCityAmbush, scFoundedProtectorate, scProtectorateCost, scProtectorateDef, scIsBorderRegion, scAssignGeneral, scRecruitGeneral, scGeneralCityBonus, scGeneralRegionBonus, scGeneralCost, scGeneralAtCity, scGeneralAtRegion, scNormalizeGeneralState, scRosterForState, scTaxIncomeAt, scCollectAnnualTax, scAdvanceOneDay, scStartRegionMarch, scStartCityMarch, scMarchTickDay, scTryAutoAmbush, scPlayerAmbush, scAmbushCost, scMarchDays, scRegionDistRaw, scCityDistRaw, scPolicyCost, scAction, scBuild, scPlayerAttack, scCityAttack, scResolveAttack, scRegionWinChance, warSourceId, scFactionTint, scMoveTroops, scHandleCapitalLosses, scInitCapitalsForState, scBestRemainingCity, scPushTerrAnim, scRegionTerrItems, territoryAnimCanvasFor, scTerrAnimTick, cityLayoutFor, cityDisplayUV, cityMapUVFor, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS, scScenarioFactions, scFactionPreview, scPlayerFactionDefaultName, saveScenarioSlot, loadScenarioSlot, deleteScenarioSlot, loadScenarioSaves, restoreScenarioFromSave, saveAutoScenario, findLatestSaveForScenario, SAVE_SLOTS };
     // 兼容热更新/外部调试
     G.openScenario = function (i, factionId) {
-      G.loading = null; G.trans = null; G.mapFx = []; G.policyFx = null;
+      G.loading = null; G.trans = null; G.mapFx = []; G.policyFx = null; G.battleAnim = null; G.battleQueue = [];
       G.scenIdx = clamp(Number(i) || 0, 0, SCENARIOS.length - 1); G.scen = newScenarioState(G.scenIdx, factionId);
       G.mapView = 'image';
       const mapKey = dynMapKeyFor(G.scen);
@@ -8748,6 +9890,16 @@
           SP.panelAnim += (pTarget - SP.panelAnim) * pStep;
           if (Math.abs(pTarget - SP.panelAnim) < 0.002) SP.panelAnim = pTarget;
         }
+        // 对战画面演出推进：演出结束后再结算行军战斗
+        if (G.battleAnim) {
+          const b = G.battleAnim; b.t += uiDt;
+          if (b.t >= b.dur) {
+            const bm = b.m; const bS = b.S || G.scen;
+            G.battleAnim = null;
+            if (bS && G.scen === bS && !bS.finished && bm) scResolveMarch(G, bS, bm);
+            if (!G.modal) scStartNextBattle(G);
+          }
+        } else if (!G.modal && Array.isArray(G.battleQueue) && G.battleQueue.length) scStartNextBattle(G);
         if (!G.modal && G.turnBanner) G.turnBanner.ttl -= dt;
         // 闲置数秒后沙盘缓慢环绕，展示 3D 立体感
         if (!G.modal && !G.scenCam.drag && G._scenBase === '3d' && now - G.scenCam.last > 24000) G.scenCam.yaw += dt * 0.06;
@@ -8767,8 +9919,9 @@
               DS.duelDayAcc -= RT_DAY_SEC;
               const pvY = DS.date ? DS.date.y : null;
               scAdvanceOneDay(DS);
-              if (pvY != null && DS.date && DS.date.y !== pvY) scCollectAnnualTax(G, DS);
+              if (pvY != null && DS.date && DS.date.y !== pvY) { scCollectAnnualTax(G, DS); scYearlyOfficials(G, DS); }
               scMarchTickDay(G, DS);
+              if (G.battleAnim) return;
             }
           } else if (!G.modal) {
             scRealtimeFrame(G, dt);
@@ -8795,6 +9948,7 @@
           else if (G.screen === 'scenario') {
             drawScenario(G.time);
             drawPolicyFx(G.time);
+            if (G.battleAnim) drawBattleScene(G.time);
             if (G.modal) drawModal(G.time);
           } else if (G.screen === 'duelLobby') { drawLobby(G.time); if (G.modal) drawModal(G.time); }
           else if (G.screen === 'battle' && G.battle) G.battle.render(ctx, G.time);
@@ -8804,6 +9958,7 @@
         }
       } catch (e) {
         // 绘制异常时保底提示，避免整屏黑掉
+        G._drawErr = String((e && e.stack) || e);
         console.error(e);
       }
       // 悬停样式
