@@ -1,15 +1,17 @@
 {
-  "version": "1.7.3",
-  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.7.3.zip",
-  "sha256": "003fa26205d4f1473e574336162e5cb0bf1d0993021b6b97a6b395837e41dc07",
-  "size": 3357250,
-  "minVersion": "1.3.0",
-  "publishedAt": "2026-12-31T13:02:34.535Z",
-  "notes": [
-    "Android 新增后台听歌：锁屏/退后台/划掉任务继续播放，通知栏可控；修复移动端听歌状态同步"
-  ],
+  "version": "1.8.0",
+  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.0.zip",
   "zipFallbackUrls": [
-    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.7.3.zip",
-    "https://aka.doubaocdn.com/s/IrFWydOFYF"
+    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.0.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.0.zip",
+    "https://aka.doubaocdn.com/s/wyFTQYbnIu"
+  ],
+  "sha256": "523ab61019e07cf080c9e61f76dc4ddc557331e2ab768341d96275c3fde7620a",
+  "size": 14916523,
+  "minVersion": "1.3.0",
+  "publishedAt": "2027-01-02T11:40:34.702Z",
+  "notes": [
+    "正式服 1.8.0：新增唐·安史之乱分支剧本、七回顺序历史事件、可玩安西都护府与称帝系统；含汉末三国、国家六部折叠、官员派别抄家寿命、对战演出、三路设围前后夹击、城市设伏、都护府与武将等全部更新",
+    "正式服恢复自动检查更新与热更新，移除体验服标记"
   ]
 }

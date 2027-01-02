@@ -116,8 +116,8 @@ test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐�
   assert.match(css, /\.gs-float-disc/);
   assert.match(css, /\.wait-title/);
   // 版本
-  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=31/);
-  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '26'/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=32/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '27'/);
 });
 
 test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资源相同', () => {
@@ -851,7 +851,7 @@ test('最新迭代：劝农兴商限一次、百万银两与数十万大军、�
   assert.match(game, /if \(!data\.econV\) \{/);
 });
 
-test('1.8.0 体验服：不推送更新、忽略热更目录，曦月殿开放可玩', () => {
+test('1.8.0 正式服：开启检查更新与热更新，曦月殿开放可玩', () => {
   const ch = fs.readFileSync(path.join(root, 'src/renderer/channel.js'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
@@ -859,8 +859,9 @@ test('1.8.0 体验服：不推送更新、忽略热更目录，曦月殿开放�
   const act = fs.readFileSync(path.join(root, 'platforms/android/src/com/inkverse/moyun/MainActivity.java'), 'utf8');
   const bs = fs.readFileSync(path.join(root, 'scripts/build-desktop.js'), 'utf8');
   const bas = fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8');
-  assert.match(ch, /trial:\s*true/);
-  assert.match(ch, /updatesEnabled:\s*false/);
+  assert.match(ch, /trial:\s*false/);
+  assert.match(ch, /label:\s*'正式服'/);
+  assert.match(ch, /updatesEnabled:\s*true/);
   assert.match(html, /<script src="channel\.js"><\/script>/);
   assert.doesNotMatch(html, /<b>敬请期待<\/b>|<span>敬请期待<\/span>/);
   assert.match(html, /<b>曦月殿<\/b>/);
