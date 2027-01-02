@@ -1,16 +1,16 @@
 {
-  "version": "1.8.3",
-  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.3.zip",
-  "sha256": "7894f0924b4061e3a94a65c49683a08de04132dc3411d885f46f4724d847a17c",
-  "size": 14969705,
+  "version": "1.8.4",
+  "zipUrl": "https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.4.zip",
+  "sha256": "1db0bab9d623e71bd777d56bb1da17e8d022eeefed3bcba7099014d3720fdb91",
+  "size": 15892137,
   "minVersion": "1.3.0",
-  "publishedAt": "2027-01-02T12:59:47.632Z",
+  "publishedAt": "2027-01-02T13:09:49.906Z",
   "notes": [
-    "正式服 1.8.3 高山流水修复：内置可演奏曲库扩充至50首热门华语与经典名曲（含简繁别名，简体/繁体搜索都能命中）；任意在线搜索结果（含网页曲谱图）都显示「▶ 演奏」，自动匹配同名数字谱，暂无原曲数字简谱时生成「自动编配示范」并标注来源；修复按乐谱演奏/自动演奏没有声音：AudioContext 手势解锁、被系统拦截时挂起并在下一次点击自动继续播放；跟谱「按乐谱演奏」立即播放提示音并在答对后轻播下一音；修复网页标题清洗、并发搜谱旧请求覆盖、曲谱缓存上限等 bug"
+    "正式服 1.8.4：曦月殿加载界面改用白发剑客·白玉京云海主视觉（已去除水印并调色：月白玄青冷调、淡金冰蓝流光）；加载界面全新改版——缓慢推镜、墨青渐层保证题字清晰、冰蓝与流金剑尘上浮、剑光扫过、左下标题区与冰蓝→流金进度条；修复相关界面细节"
   ],
   "zipFallbackUrls": [
-    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.3.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.3.zip",
-    "https://aka.doubaocdn.com/s/1vSVqU2lHj"
+    "https://ghproxy.net/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.4.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/shengtsxk/yunzhao-xiyue/main/launcher/hotfix/yunzhao-hotfix-1.8.4.zip",
+    "https://aka.doubaocdn.com/s/T5MsgF8EbP"
   ]
 }

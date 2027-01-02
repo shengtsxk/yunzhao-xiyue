@@ -22,7 +22,7 @@ VERSION="$(node -p "require('$ROOT/package.json').version")"
 TRIAL="$(node -e "try{const s=require('fs').readFileSync('$ROOT/src/renderer/channel.js','utf8');console.log(/trial\s*:\s*true/.test(s)?'1':'0')}catch(e){console.log('0')}")"
 TRIAL_SUFFIX=""
 if [ "$TRIAL" = "1" ]; then TRIAL_SUFFIX="-trial"; fi
-VERSION_CODE=35
+VERSION_CODE=36
 APK_NAME="YunzhaoXiyue-${VERSION}${TRIAL_SUFFIX}-android.apk"
 KEYSTORE="${MOYUN_KEYSTORE:-$A/keystore/moyun-release.p12}"
 KS_PASS="${MOYUN_KEYSTORE_PASS:-moyun2026}"

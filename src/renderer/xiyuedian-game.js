@@ -7442,48 +7442,97 @@
     function drawLoading(t) {
       const ld = G.loading; if (!ld) return;
       const p = clamp(ld.t / ld.dur, 0, 1);
-      const fade = clamp(ld.t / 0.22, 0, 1) * clamp((ld.dur - ld.t) / 0.22, 0, 1);
+      const fade = clamp(ld.t / 0.26, 0, 1) * clamp((ld.dur - ld.t) / 0.24, 0, 1);
       ctx.save(); ctx.globalAlpha = 1;
-      // 深墨底 + 宣纸光晕
-      const g = ctx.createRadialGradient(W / 2, H / 2 - 30, 40, W / 2, H / 2 - 30, 720);
-      g.addColorStop(0, '#3a2c1c'); g.addColorStop(0.55, '#1e1610'); g.addColorStop(1, '#0d0906');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      // 水墨涟漪（循环扩散）
-      for (let k = 0; k < 3; k += 1) {
-        const ph = ((ld.t * 0.42 + k / 3) % 1);
-        ctx.save(); ctx.globalAlpha = (1 - ph) * 0.22;
-        ctx.strokeStyle = '#d9c39a'; ctx.lineWidth = 1.4 + (1 - ph) * 1.6;
-        ctx.beginPath(); ctx.ellipse(W / 2, H / 2 - 20, 90 + ph * 360, (90 + ph * 360) * 0.55, 0, 0, TAU); ctx.stroke();
+      // 深墨底色（图片未解码完成时的兜底，避免白屏）
+      const g0 = ctx.createLinearGradient(0, 0, 0, H);
+      g0.addColorStop(0, '#0b1624'); g0.addColorStop(0.55, '#0d1a2a'); g0.addColorStop(1, '#060b12');
+      ctx.fillStyle = g0; ctx.fillRect(0, 0, W, H);
+      // 曦月殿主视觉：白发剑客立于白玉京云海之上，缓慢推镜（Ken Burns）
+      if (LOADING_BG_OK) {
+        const iw = LOADING_BG.naturalWidth || 2048; const ih = LOADING_BG.naturalHeight || 1152;
+        const zoom = 1.045 + easeIO(p) * 0.045;
+        const sc = Math.max(W / iw, H / ih) * zoom;
+        const dw = iw * sc; const dh = ih * sc;
+        const dx = (W - dw) / 2 + Math.sin(t * 0.32) * 5 - W * 0.008;
+        const dy = (H - dh) / 2 - H * 0.006;
+        ctx.drawImage(LOADING_BG, dx, dy, dw, dh);
+        // 月白玄青冷调与流光
+        ctx.save();
+        const cool = ctx.createLinearGradient(0, 0, W, H);
+        cool.addColorStop(0, 'rgba(120,178,226,.10)'); cool.addColorStop(0.5, 'rgba(255,255,255,0)'); cool.addColorStop(1, 'rgba(48,104,160,.14)');
+        ctx.fillStyle = cool; ctx.fillRect(0, 0, W, H);
+        // 剑光扫过：一道极淡的斜向高光缓慢滑过画面
+        const sweep = ((ld.t * 0.22) % 1) * 1.5 - 0.25;
+        const sw = ctx.createLinearGradient(W * (sweep - 0.12), 0, W * (sweep + 0.12), H);
+        sw.addColorStop(0, 'rgba(190,230,255,0)'); sw.addColorStop(0.5, 'rgba(210,240,255,.10)'); sw.addColorStop(1, 'rgba(190,230,255,0)');
+        ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = sw; ctx.fillRect(0, 0, W, H);
         ctx.restore();
       }
-      // 漂浮金尘
-      for (let i = 0; i < 26; i += 1) {
-        const sx = (i * 197.3 + Math.sin(ld.t * 0.5 + i) * 30) % W; const sy = (H - ((ld.t * (14 + (i % 5) * 6) + i * 53) % (H + 40)));
-        ctx.globalAlpha = 0.25 + 0.25 * Math.sin(ld.t * 2 + i);
-        ctx.fillStyle = i % 4 === 0 ? '#c9382d' : '#d9b86a';
-        ctx.beginPath(); ctx.arc(sx, sy, 1.4 + (i % 3) * 0.6, 0, TAU); ctx.fill();
+      // 顶部墨色压暗，左下与底部墨青渐层：为标题、加载提示和进度条留出干净阅读区
+      const top = ctx.createLinearGradient(0, 0, 0, H * 0.30);
+      top.addColorStop(0, 'rgba(4,9,16,.62)'); top.addColorStop(1, 'rgba(4,9,16,0)');
+      ctx.fillStyle = top; ctx.fillRect(0, 0, W, H * 0.30);
+      const bot = ctx.createLinearGradient(0, H * 0.44, 0, H);
+      bot.addColorStop(0, 'rgba(4,10,18,0)'); bot.addColorStop(0.48, 'rgba(4,10,18,.62)'); bot.addColorStop(0.82, 'rgba(3,8,15,.92)'); bot.addColorStop(1, 'rgba(2,6,11,.97)');
+      ctx.fillStyle = bot; ctx.fillRect(0, H * 0.44, W, H * 0.56);
+      const left = ctx.createLinearGradient(0, 0, W * 0.58, 0);
+      left.addColorStop(0, 'rgba(3,8,15,.58)'); left.addColorStop(0.6, 'rgba(3,8,15,.22)'); left.addColorStop(1, 'rgba(3,8,15,0)');
+      ctx.fillStyle = left; ctx.fillRect(0, 0, W * 0.58, H);
+      const vig = ctx.createRadialGradient(W / 2, H * 0.46, H * 0.30, W / 2, H * 0.46, H * 0.92);
+      vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(0.72, 'rgba(2,6,12,.12)'); vig.addColorStop(1, 'rgba(1,4,9,.62)');
+      ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+      // 冰蓝与流金剑尘（缓缓上浮）
+      for (let i = 0; i < 34; i += 1) {
+        const sx = (i * 173.7 + Math.sin(ld.t * 0.45 + i) * 26 + W * 0.5) % W;
+        const sy = (H + 30 - ((ld.t * (12 + (i % 5) * 5) + i * 61) % (H + 60)));
+        const tw = 0.35 + 0.35 * Math.sin(ld.t * 2.1 + i * 1.7);
+        ctx.globalAlpha = Math.max(0, tw);
+        ctx.fillStyle = i % 3 === 0 ? '#f2d28f' : '#bfe4ff';
+        ctx.beginPath(); ctx.arc(sx, sy, 1.1 + (i % 3) * 0.6, 0, TAU); ctx.fill();
       }
-      ctx.globalAlpha = fade;
-      // 印章与题字
-      const cy = H / 2 - 30;
-      seal(ctx, W / 2 - 196, cy - 66, ld.seal || '曦', 56, '#b93b32');
-      txt(ctx, '云 昭 · 曦 月', W / 2 - 128, cy - 44, { size: 20, weight: 700, color: '#e8d6ae' });
-      txt(ctx, '中 国 古 代 模 拟 器', W / 2 - 196, cy + 22, { size: 54, weight: 700, color: '#f6ecd6' });
-      ctx.save(); ctx.globalAlpha = fade * 0.6; ctx.strokeStyle = '#b08a3e'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(W / 2 - 196, cy + 44); ctx.lineTo(W / 2 + 196, cy + 44); ctx.stroke(); ctx.restore();
-      txt(ctx, ld.title + (ld.sub ? ' · ' + ld.sub : ''), W / 2, cy + 74, { size: 17, color: '#d9c39a', align: 'center' });
+      ctx.globalAlpha = 1;
+      // 顶部左侧小品牌：印 + 云昭·曦月
+      ctx.globalAlpha = fade * 0.95;
+      seal(ctx, 46, 36, '曦', 34, '#b93b32');
+      txt(ctx, '云 昭 · 曦 月', 92, 46, { size: 18, weight: 700, color: '#f2e3c2' });
+      txt(ctx, '曦 月 殿  ·  中 国 古 代 模 拟 器', 92, 68, { size: 11.5, color: 'rgba(206,224,240,.78)' });
+      // 右上角小云纹
+      ctx.save(); ctx.globalAlpha = fade * 0.55; drawCloud(ctx, W - 92, 54, 26, '#d9be82', 1); ctx.restore();
+      // 左下标题区（避免遮挡中央人物脸部）
+      const bx = 64; const baseY = H - 236;
+      seal(ctx, bx, baseY, ld.seal || '曦', 56, '#b93b32');
+      txt(ctx, '云 昭 · 曦 月', bx + 72, baseY + 14, { size: 20, weight: 700, color: '#f4e6c6' });
+      txt(ctx, ld.title + (ld.sub ? ' · ' + ld.sub : ''), bx + 72, baseY + 40, { size: 14.5, weight: 500, color: 'rgba(214,228,242,.88)' });
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.72)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 3;
+      txt(ctx, '中 国 古 代 模 拟 器', bx, H - 140, { size: 48, weight: 700, color: '#fff9ee' });
+      ctx.restore();
+      // 金线分隔
+      ctx.save(); ctx.globalAlpha = fade * 0.85;
+      const gl = ctx.createLinearGradient(bx, 0, bx + 620, 0);
+      gl.addColorStop(0, '#c9a14a'); gl.addColorStop(0.65, 'rgba(201,161,74,.55)'); gl.addColorStop(1, 'rgba(201,161,74,0)');
+      ctx.strokeStyle = gl; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(bx, H - 110); ctx.lineTo(bx + 620, H - 110); ctx.stroke();
+      ctx.restore();
       // 提示语
-      const tip = ld.tip || LOAD_TIPS[Math.floor(ld.t / 0.9) % LOAD_TIPS.length];
-      txt(ctx, '「 ' + tip + ' 」', W / 2, H - 154, { size: 15, color: '#cbb78f', align: 'center', maxW: 860 });
-      // 进度条
-      const bw = 460; const bx = W / 2 - bw / 2; const by = H - 108;
-      rr(ctx, bx, by, bw, 8, 4); ctx.fillStyle = 'rgba(246,236,214,.16)'; ctx.fill();
+      const tip = ld.tip || LOAD_TIPS[Math.floor(ld.t / 2.6) % LOAD_TIPS.length];
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
+      txt(ctx, '「 ' + tip + ' 」', bx, H - 88, { size: 14.5, color: 'rgba(223,234,246,.9)', maxW: 620 });
+      ctx.restore();
+      // 进度条：冰蓝→流金渐变 + 星芒游标
+      const bw = 560; const bby = H - 58; const bh = 7;
+      rr(ctx, bx, bby, bw, bh, 3.5); ctx.fillStyle = 'rgba(214,231,246,.18)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(222,236,250,.22)'; ctx.lineWidth = 1; rr(ctx, bx, bby, bw, bh, 3.5); ctx.stroke();
       const fw = Math.max(8, bw * p);
-      const grd = ctx.createLinearGradient(bx, 0, bx + bw, 0); grd.addColorStop(0, '#b93b32'); grd.addColorStop(0.6, '#d9a441'); grd.addColorStop(1, '#f3e0a8');
-      rr(ctx, bx, by, fw, 8, 4); ctx.fillStyle = grd; ctx.fill();
-      // 进度条上的小印
-      seal(ctx, bx + fw - 11, by - 10, '行', 22, '#b93b32');
-      txt(ctx, `载入中  ${Math.round(p * 100)}%`, W / 2, by + 32, { size: 13, color: '#cbb78f', align: 'center' });
+      const grd = ctx.createLinearGradient(bx, 0, bx + bw, 0); grd.addColorStop(0, '#6fb7e8'); grd.addColorStop(0.55, '#b9a45c'); grd.addColorStop(1, '#f5dd9f');
+      rr(ctx, bx, bby, fw, bh, 3.5); ctx.fillStyle = grd; ctx.fill();
+      const mx = bx + fw; const glow = ctx.createRadialGradient(mx, bby + bh / 2, 1, mx, bby + bh / 2, 16);
+      glow.addColorStop(0, 'rgba(255,239,190,.95)'); glow.addColorStop(0.35, 'rgba(246,212,128,.55)'); glow.addColorStop(1, 'rgba(246,212,128,0)');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(mx, bby + bh / 2, 16, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff3cf'; ctx.beginPath(); ctx.arc(mx, bby + bh / 2, 2.6, 0, TAU); ctx.fill();
+      txt(ctx, '载 入 中', bx, bby + 26, { size: 12, color: 'rgba(205,222,240,.82)' });
+      txt(ctx, `${Math.round(p * 100)}%`, bx + bw, bby + 26, { size: 12.5, weight: 700, color: '#f0d99e', align: 'right' });
       ctx.restore();
     }
     function drawTransition(t) {
@@ -7569,6 +7618,12 @@
     CITY_VIEW.onload = () => { CITY_VIEW_OK = true; };
     CITY_VIEW.onerror = () => { CITY_VIEW_OK = false; };
     CITY_VIEW.src = 'assets/xiyue/changan.jpg';
+    // 曦月殿加载界面主视觉：白发剑客立于白玉京云海之上（已去水印并调色）
+    const LOADING_BG = new Image();
+    let LOADING_BG_OK = false;
+    LOADING_BG.onload = () => { LOADING_BG_OK = true; };
+    LOADING_BG.onerror = () => { LOADING_BG_OK = false; };
+    LOADING_BG.src = 'assets/xiyue/loading-baiyujing.jpg';
     const CITY_DETAIL_CACHE = {};
     const CITY_DETAIL_TOT = 208;
     function cityDetailSpriteFor(color) {

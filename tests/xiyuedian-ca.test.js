@@ -60,10 +60,10 @@ test('曦月殿已开放：入口直通《中国古代模拟器》，可进入�
   assert.match(app, /layer\.classList\.remove\('open'\)/);
 });
 
-test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.3', () => {
+test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.4', () => {
   assert.match(html, /connect-src 'self' https: http: ws: wss: xiyue:/);
   assert.match(html, /media-src 'self' blob: https: http:\/\/127\.0\.0\.1:\* moyunmusic: xiyue:/);
-  assert.equal(pkg.version, '1.8.3');
+  assert.equal(pkg.version, '1.8.4');
 });
 
 test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐谱、录音与左上角小音碟', () => {
@@ -116,8 +116,8 @@ test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐�
   assert.match(css, /\.gs-float-disc/);
   assert.match(css, /\.wait-title/);
   // 版本
-  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=35/);
-  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '30'/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=36/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '31'/);
 });
 
 test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资源相同', () => {
@@ -590,7 +590,8 @@ test('1.6.4 / 游戏 2.4.2：加载界面与水墨过场动画', () => {
   assert.match(game, /function drawTransition\(t\)/);
   assert.match(game, /function startLoading\(o\)/);
   assert.match(game, /function startTransition\(o\)/);
-  assert.match(game, /载入中  \$\{Math\.round\(p \* 100\)\}%/);
+  assert.match(game, /txt\(ctx, '载 入 中'/);
+  assert.match(game, /\$\{Math\.round\(p \* 100\)\}%/);
   assert.match(game, /正在铺开华夏舆图，检阅九百八十四城/);
   assert.match(game, /正在穿越时空…/);
   assert.match(game, /争雄 · 天下大势/);
@@ -1234,7 +1235,7 @@ test('1.8.1 高山流水：按搜索的乐谱演奏——搜到即奏、内置�
   assert.match(gs, /id=\["'\]jianpuOut\["'\]/);
   // 六、正式服隐藏体验服标识 + 版本号
   assert.match(css, /\.trial-chip\[hidden\] \{ display: none !important; \}/);
-  assert.equal(pkg.version, '1.8.3');
+  assert.equal(pkg.version, '1.8.4');
 });
 
 test('1.8.2：都城补全、偷袭胜率、精兵/容兵/补给站、百官腐败异心与奸臣、谣言、废除调兵改他城合攻、安史长安失陷、威望腐败战力、诸葛亮五年之约、黄金量级与科举', () => {
@@ -1368,5 +1369,26 @@ test('1.8.3 高山流水：可演奏谱库扩充到 50 首、任意网页结果�
   assert.match(gs, /function staleLoad\(\) \{ return GS\.onlineSearch !== st/);
   assert.match(gs, /if \(staleLoad\(\)\) return;/);
   assert.match(gs, /if \(GS\.imported\.length > 60\) GS\.imported = GS\.imported\.slice\(-60\);/);
-  assert.equal(pkg.version, '1.8.3');
+  assert.equal(pkg.version, '1.8.4');
+});
+
+test('1.8.4 曦月殿加载界面：白玉京白发剑客主视觉（已去水印调色）、Ken Burns 推镜、墨青渐层与冰蓝流金进度条', () => {
+  const game = fs.readFileSync(path.join(root, 'src/renderer/xiyuedian-game.js'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const imgPath = path.join(root, 'src/renderer/assets/xiyue/loading-baiyujing.jpg');
+  assert.ok(fs.existsSync(imgPath), '缺少曦月殿加载界面主视觉图片');
+  assert.ok(fs.statSync(imgPath).size > 120000, '加载界面主视觉图片应清晰可用');
+  assert.match(game, /const LOADING_BG = new Image\(\);/);
+  assert.match(game, /LOADING_BG\.src = 'assets\/xiyue\/loading-baiyujing\.jpg';/);
+  assert.match(game, /if \(LOADING_BG_OK\) \{/);
+  assert.match(game, /const zoom = 1\.045 \+ easeIO\(p\) \* 0\.045;/);
+  assert.match(game, /ctx\.drawImage\(LOADING_BG, dx, dy, dw, dh\);/);
+  assert.match(game, /剑光扫过：一道极淡的斜向高光缓慢滑过画面/);
+  assert.match(game, /顶部墨色压暗，左下与底部墨青渐层/);
+  assert.match(game, /冰蓝与流金剑尘（缓缓上浮）/);
+  assert.match(game, /曦 月 殿  ·  中 国 古 代 模 拟 器/);
+  assert.match(game, /txt\(ctx, '中 国 古 代 模 拟 器', bx, H - 140, \{ size: 48, weight: 700, color: '#fff9ee' \}\);/);
+  assert.match(game, /grd\.addColorStop\(0, '#6fb7e8'\); grd\.addColorStop\(0\.55, '#b9a45c'\); grd\.addColorStop\(1, '#f5dd9f'\);/);
+  assert.match(game, /冰蓝→流金渐变 \+ 星芒游标/);
+  assert.equal(pkg.version, '1.8.4');
 });
