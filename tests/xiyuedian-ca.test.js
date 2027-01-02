@@ -60,10 +60,10 @@ test('曦月殿已开放：入口直通《中国古代模拟器》，可进入�
   assert.match(app, /layer\.classList\.remove\('open'\)/);
 });
 
-test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.2', () => {
+test('CSP 允许 WebSocket 联机中继、本机代理与线上音频，版本递增到 1.8.3', () => {
   assert.match(html, /connect-src 'self' https: http: ws: wss: xiyue:/);
   assert.match(html, /media-src 'self' blob: https: http:\/\/127\.0\.0\.1:\* moyunmusic: xiyue:/);
-  assert.equal(pkg.version, '1.8.2');
+  assert.equal(pkg.version, '1.8.3');
 });
 
 test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐谱、录音与左上角小音碟', () => {
@@ -116,8 +116,8 @@ test('高山流水 1.6.5：88 键虚拟钢琴、在线曲库歌词、简谱乐�
   assert.match(css, /\.gs-float-disc/);
   assert.match(css, /\.wait-title/);
   // 版本
-  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=34/);
-  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '29'/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/build-android.sh'), 'utf8'), /VERSION_CODE=35/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/gen-ios-project.rb'), 'utf8'), /CURRENT_PROJECT_VERSION'\] = '30'/);
 });
 
 test('剧本模式为 3D 华夏沙盘，争雄模式为华夏全图且开局资源相同', () => {
@@ -1226,7 +1226,7 @@ test('1.8.1 高山流水：按搜索的乐谱演奏——搜到即奏、内置�
   assert.match(gs, /async function findPlayableForTitle\(title\)/);
   assert.match(gs, /data-gs="osearch-play-alt"/);
   assert.match(gs, /st\.playableAlt/);
-  assert.match(gs, /findPlayableForTitle\(st\.query \|\| item\.title\)/);
+  assert.match(gs, /findPlayableForTitle\(cleanSheetTitle\(item\.title\)/);
   // 五、简谱空间载入重试、多语言路径回退与本地缓存
   assert.match(gs, /async function fetchJpSpaceSongHtml\(id\)/);
   assert.match(gs, /'https:\/\/jianpu\.space\/en\/songList\/' \+ id/);
@@ -1234,7 +1234,7 @@ test('1.8.1 高山流水：按搜索的乐谱演奏——搜到即奏、内置�
   assert.match(gs, /id=\["'\]jianpuOut\["'\]/);
   // 六、正式服隐藏体验服标识 + 版本号
   assert.match(css, /\.trial-chip\[hidden\] \{ display: none !important; \}/);
-  assert.equal(pkg.version, '1.8.2');
+  assert.equal(pkg.version, '1.8.3');
 });
 
 test('1.8.2：都城补全、偷袭胜率、精兵/容兵/补给站、百官腐败异心与奸臣、谣言、废除调兵改他城合攻、安史长安失陷、威望腐败战力、诸葛亮五年之约、黄金量级与科举', () => {
@@ -1329,4 +1329,44 @@ test('1.8.2：都城补全、偷袭胜率、精兵/容兵/补给站、百官腐�
   assert.match(game, /kejuOk \? '科举取士' : '科举（此朝未设）'/);
   assert.match(game, /m\.t === 'keju'/);
   assert.match(game, /m\.t === 'kejuResult'/);
+});
+
+test('1.8.3 高山流水：可演奏谱库扩充到 50 首、任意网页结果均可匹配/自动编配演奏、音频解锁与跟谱提示音', () => {
+  const gs = fs.readFileSync(path.join(root, 'src/renderer/gaoshan.js'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  // 一、内置热谱库扩充（50 首，含简繁别名），离线可演奏
+  for (const title of ['晴天', '夜曲', '成都', '海阔天空', '演员', '平凡之路', '消愁', '小幸运', '七里香', '告白气球', '起风了', '光年之外', '后来', '遇见', '大鱼', '梁祝', '卡农', '致爱丽丝', '梦中的婚礼', '菊次郎的夏天', '千与千寻', '龙猫', '生日快乐', '友谊地久天长', '沧海一声笑', '上海滩']) {
+    assert.ok(gs.includes("title: '" + title + "'"), '缺少内置可演奏曲目：' + title);
+  }
+  assert.ok((gs.match(/\bid: 'hot_/g) || []).length >= 50, '内置热谱应不少于 50 首');
+  assert.ok(gs.includes("'告白氣球'"), '缺少简繁别名 告白氣球');
+  assert.match(gs, /var pairs = '氣气 /);
+  // 二、标题清洗 + 任意搜索结果均可演奏（网页曲谱图可匹配同名谱，匹配不到则自动编配示范）
+  assert.match(gs, /function cleanSheetTitle\(title\)/);
+  assert.match(gs, /function buildAutoScoreForTitle\(title\)/);
+  assert.match(gs, /自动编配示范 · 暂无原曲数字简谱/);
+  assert.match(gs, /var action = '<button type="button" class="gs-osearch-play" data-gs="osearch-play" data-key="' \+ esc\(r\.key\) \+ '"/);
+  assert.match(gs, /var alt = st\.playableAlt \|\| await findPlayableForTitle\(cleaned\);/);
+  assert.match(gs, /已生成「自动编配示范」并按谱演奏/);
+  assert.match(gs, /if \(hit\) loadOnlineResult\(hit, false, \{ autoPlay: true \}\);/);
+  assert.match(gs, /if \(GS\.onlineSearch\.busy\) \{ toast\('正在载入乐谱，请稍候…'\); return; \}/);
+  // 三、音频解锁（自动播放被拦截时挂起并在下一次手势恢复演奏）+ 跟谱提示音
+  assert.match(gs, /pendingDemo: null/);
+  assert.match(gs, /function resumeAudio\(\)/);
+  assert.match(gs, /function tryFlushPendingDemo\(\)/);
+  assert.match(gs, /function unlockAudioFromGesture\(\)/);
+  assert.match(gs, /function bindAudioUnlock\(\)/);
+  assert.match(gs, /\['pointerdown', 'mousedown', 'touchstart', 'keydown'\]\.forEach/);
+  assert.match(gs, /if \(ctx\.state !== 'running'\) \{/);
+  assert.match(gs, /GS\.pendingDemo = \{ idx: GS\.scoreIdx, opts: opts \};/);
+  assert.match(gs, /声音被系统拦截：请点击页面任意处或「▶ 演奏此谱」开启声音/);
+  assert.match(gs, /function playGuideNote\(midi, vel\)/);
+  assert.match(gs, /已播放提示音，按高亮琴键依次弹出乐谱/);
+  assert.match(gs, /playGuideNote\(firstNote\.midi, 0\.52\)/);
+  assert.match(gs, /playGuideNote\(nxt\.midi, 0\.34\)/);
+  // 四、搜谱竞态保护：旧请求返回后不再覆盖新搜索
+  assert.match(gs, /function staleLoad\(\) \{ return GS\.onlineSearch !== st/);
+  assert.match(gs, /if \(staleLoad\(\)\) return;/);
+  assert.match(gs, /if \(GS\.imported\.length > 60\) GS\.imported = GS\.imported\.slice\(-60\);/);
+  assert.equal(pkg.version, '1.8.3');
 });

@@ -1,7 +1,7 @@
 {
   "name": "yunzhao-xiyue-launcher",
   "productName": "云昭·曦月",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "云昭·曦月 · 水墨风 Minecraft Java 版启动器（桌面端 / Android / iOS）",
   "main": "bootstrap.js",
   "author": "InkVerse Studio",
