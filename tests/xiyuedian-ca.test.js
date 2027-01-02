@@ -197,7 +197,7 @@ test('1.6.2 / 游戏 2.4：全屏可拖拽缩放地图、城市可实际占领',
   assert.match(game, /scZoomAt\(toLocal\(ev\), inDir \? 0\.82 : 1\.20\)/);
   assert.match(game, /anchors\.cities = cityA/);
   assert.match(game, /function clickCity\(i\)/);
-  assert.match(game, /function scCityAttack\(G, from, to, stratId\)/);
+  assert.match(game, /function scCityAttack\(G, from, to, stratId, troops\)/);
   assert.match(game, /S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;/);
   assert.match(game, /function scCityFlipCheck\(S, ri\)/);
   assert.match(game, /AI 袭城/);
@@ -745,7 +745,7 @@ test('最新迭代：攻城疆域渐染、举国臣服自西向东渐红、城�
   const idxRegPush = game.indexOf('if (riT >= 0) scPushRegionTerrAnim(S, riT, sideOwner, { dur: 1.05, waveSpan: 0.32 });');
   const idxRegSync = game.indexOf('to.owner = sideOwner; to.troops = remain; scSyncRegionCities(S, toId, sideOwner);');
   assert.ok(idxRegPush > 0 && idxRegSync > idxRegPush);
-  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\);\s*\n\s*S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;/);
+  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\);\s*\n\s*scPushMapFx\(G, \{ type: 'capture'[^\n]*\);\s*\n\s*S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;/);
   assert.ok((game.match(/scPushTerrAnim\(S,/g) || []).length >= 4);
   assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\)/);
   assert.match(game, /oldCities\.map\(\(i\) => \(\{ i, from: fid, to: 'p' \}\)\), \{ dur: 1\.15, waveSpan: 2\.15, replace: true \}/);
@@ -812,12 +812,12 @@ test('最新迭代：劝农兴商限一次、百万银两与数十万大军、�
   assert.match(game, /const days = scMarchDays\(dist, from\);/);
   assert.match(game, /scMarchTickDay\(G, S\);/);
   // 玩家区域/城市出征改为开拔行军，不再即时结算
-  const idxPA = game.indexOf('function scPlayerAttack(G, fromId, toId, stratId) {');
+  const idxPA = game.indexOf('function scPlayerAttack(G, fromId, toId, stratId, opt) {');
   const paBlock = game.slice(idxPA, idxPA + 2600);
   assert.match(paBlock, /scStartRegionMarch\(G, S, 'p', fromId, toId/);
   assert.match(paBlock, /行军约 \$\{m\.totalDays\} 日/);
   assert.doesNotMatch(paBlock, /const res = scResolveAttack/);
-  const idxCA = game.indexOf('function scCityAttack(G, from, to, stratId) {');
+  const idxCA = game.indexOf('function scCityAttack(G, from, to, stratId, troops) {');
   const caBlock = game.slice(idxCA, idxCA + 1800);
   assert.match(caBlock, /scStartCityMarch\(G, S, 'p', from, to/);
   assert.match(caBlock, /行军约 \$\{m\.totalDays\} 日/);
@@ -873,4 +873,65 @@ test('1.8.0 体验服：不推送更新、忽略热更目录，曦月殿开放�
   assert.match(act, /if \(isTrialBuild\(\)\) return null;/);
   assert.match(bs, /if \(TRIAL\) await fsp\.writeFile\(path\.join\(appDir, 'trial\.flag'\)/);
   assert.match(bas, /assets\/trial\.flag/);
+});
+
+test('最新迭代：城市调兵（任意城互调）、任意城出兵与可调出战兵力、政策/城市/调兵动画、面册丝滑收起', () => {
+  // 一、城市调兵：任意己方城池之间即时调兵、留 1000 守军、动效/日志/自动存档
+  assert.match(game, /function scMoveCityTroops\(G, fromCity, toCity, amount\)/);
+  assert.match(game, /const maxMove = Math\.max\(0, Math\.floor\(\(S\.cGar\[fromCity\] \|\| 0\) - TROOP_SCALE\)\);/);
+  assert.match(game, /S\.cGar\[fromCity\] -= amt; S\.cGar\[toCity\] = Math\.round\(\(S\.cGar\[toCity\] \|\| 0\) \+ amt\);/);
+  assert.match(game, /const amt = Math\.max\(1, Math\.min\(maxMove, Math\.round\(Number\(amount\) \|\| 0\)\)\);/);
+  assert.match(game, /scPushMapFx\(G, \{ type: 'move', fromCity, toCity, dur: 1\.4, color: '#3d6b5c' \}\);/);
+  assert.match(game, /scPushMapFx\(G, \{ type: 'ripple', city: toCity, dur: 1\.2, color: '#d8b46a' \}\);/);
+  // 二、调兵弹窗与任意城池选择器
+  assert.match(game, /function scOpenCityMoveModal\(G, toCity\)/);
+  assert.match(game, /btn\(ctx, \{ x: ex \+ 102, y: ey, w: 96, h: 60 \}, '调 兵'/);
+  assert.match(game, /m\.t === 'cityMove'/);
+  assert.match(game, /m\.t === 'cityPick'/);
+  assert.match(game, /mode: 'moveSrc'/);
+  assert.match(game, /mode: 'attackFrom'/);
+  assert.match(game, /mode: 'regionAttackFrom'/);
+  assert.match(game, /const PER = 36; const pages = Math\.max\(1, Math\.ceil\(cands\.length \/ PER\)\);/);
+  assert.match(game, /filters\.forEach\(\(ft, i\) => \{/);
+  assert.match(game, /p\.fromCity = it\.i; p\.from = REGIONS\[CITIES\[it\.i\]\[2\]\]\.id; p\.ratio = 0\.68;/);
+  // 三、任意城池兵源出兵（州域行军支持 fromCity / troops）
+  assert.match(game, /function scPlayerAttack\(G, fromId, toId, stratId, opt\)/);
+  assert.match(game, /if \(fromCity != null\) \{\s*\n\s*if \(scCityOwner\(S, fromCity\) !== side\) return null;/);
+  assert.match(game, /troops: attTroops, fromCity,/);
+  assert.match(game, /if \(m\.fromCity != null && scCityOwner\(S, m\.fromCity\) === m\.side\) \{ S\.cGar\[m\.fromCity\] = \(S\.cGar\[m\.fromCity\] \|\| 0\) \+ back; return back; \}/);
+  assert.match(game, /选择出兵城/);
+  assert.match(game, /用州域兵/);
+  // 四、进攻弹窗可调出战兵力：滑条十段 + ±5% + 快捷比例 + 更换兵源
+  assert.match(game, /function scAttackAmount\(gar, ratio\)/);
+  assert.match(game, /btn\(ctx, \{ x: 846, y: 112, w: 140, h: 28 \}, '更换出征城'/);
+  assert.match(game, /btn\(ctx, \{ x: 854, y: 112, w: 132, h: 28 \}, '选择出兵城'/);
+  assert.match(game, /for \(let k = 1; k <= 10; k \+= 1\) \{\s*\n\s*const segX = bx \+ \(k - 1\) \* \(bw \/ 10\);\s*\n\s*G\.hot\(segX, by3 - 6, bw \/ 10, bh \+ 12, \(\) => \{ m\.ratio = k === 10 \? 1 : k \/ 10; \}\);/);
+  assert.match(game, /m\.ratio = clamp\(ratio - 0\.05, 0\.05, 1\);/);
+  assert.match(game, /m\.ratio = clamp\(ratio \+ 0\.05, 0\.05, 1\);/);
+  assert.match(game, /const presets = \[\['25%', 0\.25\], \['50%', 0\.5\], \['70%', 0\.7\], \['90%', 0\.9\], \['最大', 1\]\];/);
+  assert.match(game, /scCityAttack\(G, m\.from, m\.to, m\.strat, att\)/);
+  assert.match(game, /scPlayerAttack\(G, m\.from, m\.to, m\.strat, \{ fromCity: srcCity, troops: att \}\)/);
+  // 五、城市/政策/调兵动画
+  assert.match(game, /function scPushMapFx\(G, fx\)/);
+  assert.match(game, /function drawMapFx\(t, S, anchors\)/);
+  assert.match(game, /function drawPolicyFx\(t\)/);
+  assert.match(game, /G\.policyFx = \{\s*\n\s*t0: G\.time \|\| 0, dur: 3\.0,/);
+  assert.match(game, /drawPolicyFx\(G\.time\);/);
+  assert.match(game, /drawMapFx\(t, S, anchors\);/);
+  assert.match(game, /type: 'region'/);
+  assert.match(game, /type: 'capture'/);
+  assert.match(game, /const capPulse = 0\.5 \+ 0\.5 \* Math\.sin\(t \* 3\.4 \+ ci \* 0\.71\);/);
+  assert.match(game, /ctx\.lineDashOffset = -t \* 9;/);
+  assert.match(game, /选中城池呼吸扩散环/);
+  assert.match(game, /新 政 颁 行/);
+  assert.match(game, /G\.mapFx = \[\]; G\.policyFx = null;/);
+  // 六、右侧面板丝滑收起/展开 + 热区随动
+  assert.match(game, /const hox = G\._hotOffsetX \|\| 0; const hoy = G\._hotOffsetY \|\| 0;/);
+  assert.match(game, /const pkRaw = clamp\(S\.panelAnim != null \? S\.panelAnim : \(S\.panelOpen === false \? 0 : 1\), 0, 1\);/);
+  assert.match(game, /const pk = pkRaw \* pkRaw \* \(3 - 2 \* pkRaw\);/);
+  assert.match(game, /const slideX = \(1 - pk\) \* \(PW \+ 30\);/);
+  assert.match(game, /G\._hotOffsetX = \(G\._hotOffsetX \|\| 0\) \+ slideX;/);
+  assert.match(game, /SP\.panelAnim \+= \(pTarget - SP\.panelAnim\) \* pStep;/);
+  assert.match(game, /const pStep = 1 - Math\.exp\(-uiDt \* 15\);/);
+  assert.match(game, /const tabA = clamp\(1 - pk \* 1\.35, 0, 1\);/);
 });
