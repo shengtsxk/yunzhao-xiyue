@@ -1107,3 +1107,85 @@ test('最新迭代 2027-01：威望与军队、六部归国家折叠、官员派
   assert.match(game, /P\('mil', '全民皆兵', 320, '举国皆兵、众志成城：征兵 \+50%，军心 \+8，攻击 \+5%，民心 -3', \{ recruit: 0\.5, armyMorale: 8, atk: 0\.05, morale: -3 \}\)/);
   assert.match(game, /if \(e\.armyMorale\) S\.armyMorale = clamp\(\(Number\(S\.armyMorale\) \|\| 0\) \+ e\.armyMorale, 0, 100\);/);
 });
+
+test('2027-01 安史之乱分支：合理历史事件链按序触发、可玩安西都护府、可称帝', () => {
+  // 一、分支剧本定义：挂在唐下、排在唐后，且保持 SCENARIOS 下标稳定（追加在末尾）
+  assert.match(game, /id: 'anshi', dyn: '唐', title: '安史之乱', year: '公元 755 年', startDate: \{ y: 755, m: 12, d: 12 \}/);
+  assert.match(game, /branchOf: 'tang', branchLabel: '唐室分支剧本', tag: '安史分支'/);
+  assert.match(game, /canProclaimEmperor: true/);
+  assert.match(game, /anshi: '大唐'/);
+  assert.match(game, /anshi: 'suitang'/);
+  assert.match(game, /anshi: \[\{ city: '西安', label: '长安' \}, \{ city: '北京', label: '范阳' \}, \{ city: '库车', label: '龟兹' \}\]/);
+  // 排卷：通用 branchOf 紧跟对应本朝
+  assert.match(game, /const rest = SCENARIOS\.map\(\(s, i\) => \(\{ s, i \}\)\)\.filter\(\(x\) => !x\.s\.branchOf\);/);
+  assert.match(game, /while \(at < rest\.length && rest\[at\]\.s\.branchOf === s\.branchOf\) at \+= 1;/);
+  assert.match(game, /分支剧本 · 安史之乱（置于数组末尾以保持既有存档下标稳定/);
+  // 二、势力：唐、安史叛军、可玩的安西都护府（loyal 标记 + 角色/主事）
+  assert.match(game, /an: \{ name: '安史叛军', aggr: 0\.62, ruler: '安禄山', role: '敌对割据' \}/);
+  assert.match(game, /anxi: \{ name: '安西都护府', aggr: 0\.24, ruler: '封常清', role: '边防守府', loyal: true \}/);
+  assert.match(game, /loyal: !!f\.loyal/);
+  assert.match(game, /if \(f && f\.loyal && relations\[fid\] && relations\[fid\]\.status !== 'war'\) relations\[fid\] = \{ status: 'ally', score: 72, napTurns: 99 \};/);
+  assert.match(game, /relations\.oldp = \{ status: 'ally', score: 72, napTurns: 99 \};/);
+  assert.match(game, /if \(f && f\.loyal && fid !== choice && relations\[fid\]\) relations\[fid\] = \{ status: 'war', score: 10, napTurns: 0 \};/);
+  assert.match(game, /忠诚藩屏|忠唐藩屏/);
+  assert.match(game, /与【\$\{defaultName\}】结盟 · 共讨叛逆/);
+  assert.match(game, /藩屏势力【\$\{selCh\.name\}】/);
+  // 盟军 AI：玩家选安西都护府时，大唐 AI 主动讨伐安史叛军而不打盟友
+  assert.match(game, /const loyalTangAlly = !!\(S\.def && S\.def\.id === 'anshi' && fid === 'oldp' && S\.playerFaction === 'anxi'\);/);
+  assert.match(game, /if \(loyalTangAlly\) return o === 'an';/);
+  assert.match(game, /if \(loyalTangAlly\) return;\s*\n\s*\/\/ 小股袭城/);
+  // 三、事件链：7 回，日期严格递增、按 eventIdx 顺序触发
+  const blockStart = game.indexOf("id: 'anshi', dyn: '唐'");
+  const blockEnd = game.indexOf('const EVENTS = [', blockStart);
+  const block = game.slice(blockStart, blockEnd);
+  const dates = [...block.matchAll(/date: '([0-9]{3,4}-[0-9]{2}-[0-9]{2})'/g)].map((m) => m[1]);
+  assert.equal(dates.length, 7, '安史之乱应有 7 回顺序事件');
+  for (let i = 1; i < dates.length; i += 1) assert.ok(dates[i] > dates[i - 1], `事件日期须递增：${dates[i - 1]} < ${dates[i]}`);
+  assert.match(block, /title: '范阳起兵'/);
+  assert.match(block, /title: '东京陷落'/);
+  assert.match(block, /title: '安禄山称帝'/);
+  assert.match(block, /title: '潼关失守 · 马嵬驿'/);
+  assert.match(block, /title: '灵武即位'/);
+  assert.match(block, /title: '安禄山被弑'/);
+  assert.match(block, /title: '回纥助唐 · 两京光复'/);
+  assert.match(game, /function scScenarioEventTick\(G, S\)/);
+  assert.match(game, /if \(S\.eventIdx >= list\.length\) return false;/);
+  assert.match(game, /if \(!scEventDateReached\(S\.date, ev\.date\)\) return false;/);
+  assert.match(game, /S\.eventIdx \+= 1;/);
+  assert.match(game, /G\.modal = \{ t: 'scenarioEvent', evId: ev\.id, seq: S\.eventIdx, total: list\.length/);
+  assert.match(game, /if \(!S\.duel && scScenarioEventTick\(G, S\)\) \{ S\.rt\.dayAcc = Math\.min\(S\.rt\.dayAcc, 0\.4\); return; \}/);
+  assert.match(game, /function scParseEventDate\(d\)/);
+  assert.match(game, /function scEventDateReached\(now, want\)/);
+  assert.match(game, /S\.eventIdx \+= 1;\s*\n\s*S\.eventLog = Array\.isArray\(S\.eventLog\)/);
+  assert.match(game, /data\.eventIdx = Number\.isFinite\(Number\(data\.eventIdx\)\) \? Number\(data\.eventIdx\) : 0;/);
+  assert.match(game, /m\.t === 'scenarioEvent'/);
+  assert.match(game, /function scDrawScenarioEventModal\(m, cx\)/);
+  assert.ok(game.includes("第 ${m.seq || 1} / ${m.total || 1} 回 · ${m.title || '史事'}"));
+  assert.match(game, /eventIdx: 0, eventLog: \[\], emperor: \{ active: false, dynasty: '', title: '', date: '' \}/);
+  assert.match(game, /seal\(ctx, cx - 22, py \+ 18, '史', 44, C\.red\)/);
+  // 四、称帝系统：条件、消耗、称号、加成、存档迁移、面板入口与模态
+  assert.match(game, /function scProclaimReq\(S\)/);
+  assert.match(game, /const ownXa = xa >= 0 && cOwn\[xa\] === 'p';/);
+  assert.match(game, /const ownLy = ly >= 0 && cOwn\[ly\] === 'p';/);
+  assert.match(game, /const prest = prestige >= 65;/);
+  assert.match(game, /const cost = scWan\(80\);/);
+  assert.match(game, /function scProclaimEmperor\(G, dynasty\)/);
+  assert.match(game, /S\.playerName = dynasty;/);
+  assert.match(game, /S\.emperor = \{ active: true, dynasty, title: dynasty \+ '皇帝', date: scDateStr\(S\)/);
+  assert.match(game, /S\.prestige = clamp\(\(Number\(S\.prestige\) \|\| 0\) \+ 12, 0, 100\);/);
+  assert.match(game, /S\.mod\.atk = \(S\.mod\.atk \|\| 0\) \+ 0\.05;/);
+  assert.match(game, /S\.mod\.def = \(S\.mod\.def \|\| 0\) \+ 0\.05;/);
+  assert.match(game, /S\.mod\.recruit = \(S\.mod\.recruit \|\| 0\) \+ 0\.06;/);
+  assert.match(game, /catName: '开国大典'/);
+  assert.match(game, /data\.emperor = Object\.assign\(\{ active: false, dynasty: '', title: '', date: '' \}, data\.emperor \|\| \{\}\);/);
+  assert.match(game, /canProclaimEmperor\) \? ` · 皇位 \$\{S\.emperor && S\.emperor\.active \? S\.emperor\.title : '未称帝'\}` : ''/);
+  assert.match(game, /btn\(ctx, \{ x: bx \+ 518, y: by \+ 136, w: 190, h: 32 \}, empActive \? `已称帝 · \$\{S\.emperor\.dynasty\}` : '登基称帝'/);
+  assert.match(game, /G\.modal = \{ t: 'emperor', page: 0 \};/);
+  assert.match(game, /m\.t === 'emperor'/);
+  assert.match(game, /function scDrawEmperorModal\(m, cx\)/);
+  assert.match(game, /const names = \['大唐', '大燕', '大齐', '大夏', '大周'\];/);
+  assert.match(game, /择定国号 · 昭告天下/);
+  assert.match(game, /登 基 称 帝/);
+  assert.match(game, /\{ text: '登基称帝，昭告天下', check: \(S\) => !!\(S\.emperor && S\.emperor\.active\)/);
+  assert.match(game, /scProclaimReq, scProclaimEmperor, scScenarioEventTick, scAnshiOwner/);
+});

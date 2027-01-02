@@ -14,6 +14,7 @@
     qin: [{ city: '咸阳', label: '咸阳' }],
     han: [{ city: '西安', label: '长安' }],
     tang: [{ city: '西安', label: '长安' }],
+    anshi: [{ city: '西安', label: '长安' }, { city: '北京', label: '范阳' }, { city: '库车', label: '龟兹' }],
     song: [{ city: '开封', label: '汴京' }],
     ming: [{ city: '北京', label: '北京' }],
     sanguo: [{ city: '洛阳', label: '洛阳' }, { city: '成都', label: '成都' }, { city: '南京', label: '建业' }],
@@ -745,6 +746,154 @@
       goals: [{ text: '收复岭南、荆楚、巴蜀', check: (S) => S.regions.lingnan.owner === 'p' && S.regions.jingchu.owner === 'p' && S.regions.bashu.owner === 'p', prog: (S) => ['lingnan', 'jingchu', 'bashu'].filter((id) => S.regions[id].owner === 'p').length + '/3' }, { text: '国库白银达到 360 万两', check: (S) => S.gold >= 3600 * SILVER_SCALE, prog: (S) => Math.floor(S.gold) + '/3600000' }],
     }
   );
+
+  // =========================================================================
+  // 分支剧本 · 安史之乱（置于数组末尾以保持既有存档下标稳定，界面按 branchOf 排在唐后）
+  // =========================================================================
+  SCENARIOS.push({
+    id: 'anshi', dyn: '唐', title: '安史之乱', year: '公元 755 年', startDate: { y: 755, m: 12, d: 12 },
+    ruler: '唐玄宗李隆基', diff: '★★★★', branchOf: 'tang', branchLabel: '唐室分支剧本', tag: '安史分支',
+    canProclaimEmperor: true,
+    intro: '天宝十四载（755）冬，范阳节度使安禄山以讨杨国忠为名起兵，铁骑南下，兵锋直逼东都洛阳，两京震动。唐廷仓促募兵，安西都护府孤悬西陲仍奉诏勤王。你可为大唐守江山、为燕军争天下，或率安西边军入局；七回史事将按年月依次展开，据长安或洛阳、威望足够即可登基称帝。',
+    maxTurns: 24, gold: 1000, food: 1250, morale: 64, prestige: 72, tech: 38,
+    map: { guanzhong: ['p', 48], longyou: ['anxi', 42], hebei: ['an', 58], zhongyuan: ['an', 44], jiangdong: ['p', 32], jingchu: ['p', 32], bashu: ['p', 26], lingnan: ['p', 18], liaodong: ['an', 28] },
+    factions: {
+      an: { name: '安史叛军', aggr: 0.62, ruler: '安禄山', role: '敌对割据' },
+      anxi: { name: '安西都护府', aggr: 0.24, ruler: '封常清', role: '边防守府', loyal: true },
+    },
+    hostile: ['an'],
+    policies: [
+      { id: 'anshi_qinwang', name: '勤王诏', cost: 260, desc: '号召天下兵马勤王：征兵 +30%，民心 +6，威望 +6', apply: (S) => { S.mod.recruit += 0.3; S.morale = clamp(S.morale + 6, 0, 100); S.prestige = clamp(S.prestige + 6, 0, 100); } },
+      { id: 'anshi_kaojun', name: '犒赏边军', cost: 220, desc: '厚赏三军、稳固军心：军心 +12，攻击 +8%', apply: (S) => { S.armyMorale = clamp((S.armyMorale || 74) + 12, 0, 100); S.mod.atk += 0.08; } },
+      { id: 'anshi_liangshui', name: '两税整饬', cost: 240, desc: '量出为入、整顿赋税：税收 +18%，国库每月 +60', apply: (S) => { S.mod.trade += 0.18; S.mod.goldTurn += 60; } },
+    ],
+    goals: [
+      { text: '收复两京（占据关中、中原）', check: (S) => S.regions.guanzhong.owner === 'p' && S.regions.zhongyuan.owner === 'p', prog: (S) => ['guanzhong', 'zhongyuan'].filter((id) => S.regions[id].owner === 'p').length + '/2' },
+      { text: '扫平河朔（占据河北、辽东）', check: (S) => S.regions.hebei.owner === 'p' && S.regions.liaodong.owner === 'p', prog: (S) => ['hebei', 'liaodong'].filter((id) => S.regions[id].owner === 'p').length + '/2' },
+      { text: '登基称帝，昭告天下', check: (S) => !!(S.emperor && S.emperor.active), prog: (S) => (S.emperor && S.emperor.active) ? '已称帝 · ' + S.emperor.title : '未称帝' },
+      { text: '威望达到 90', check: (S) => S.prestige >= 90, prog: (S) => Math.floor(S.prestige) + '/90' },
+    ],
+    events: [
+      {
+        id: 'anshi_1_fanyang', date: '755-11-09', title: '范阳起兵',
+        desc: '天宝十四载冬，平卢、范阳、河东三镇节度使安禄山以「奉密诏讨杨国忠」为名，在范阳誓师起兵，率铁骑十五万南下。河北诸郡望风瓦解，烟尘千里，直指东都洛阳。',
+        effect: (G, S, notes) => {
+          const an = scAnshiOwner(S, 'an'); const tang = scAnshiOwner(S, 'p'); const anxi = scAnshiOwner(S, 'anxi');
+          if (scOwnerRegionTroops(S, an, 'hebei', 6 * TROOP_SCALE)) notes.push('安史叛军河北驻军 +6000，兵锋直指中原');
+          if (scOwnerRegionTroops(S, an, 'liaodong', 2 * TROOP_SCALE)) notes.push('范阳后镇增援辽东 +2000');
+          if (S.factions && S.factions[an]) S.factions[an].aggr = Math.max(S.factions[an].aggr || 0.55, 0.64);
+          if (scOwnerRegionTroops(S, tang, 'guanzhong', 5 * TROOP_SCALE)) notes.push('唐廷下勤王诏，关中增募禁军 +5000');
+          if (scOwnerRegionTroops(S, anxi, 'longyou', 3 * TROOP_SCALE)) notes.push('安西都护府整军备战，陇右 +3000');
+          if (S.playerFaction === 'p') { S.mod.recruit += 0.05; notes.push('大唐征兵效率 +5%'); }
+          else if (S.playerFaction === 'anxi') { S.mod.atk += 0.05; notes.push('安西边军奉诏勤王：攻击 +5%'); }
+          else if (S.playerFaction === 'an') { S.morale = clamp(S.morale + 3, 0, 100); S.mod.atk += 0.03; notes.push('燕军锐气正盛：民心 +3 · 攻击 +3%'); }
+        },
+      },
+      {
+        id: 'anshi_2_luoyang', date: '755-12-12', title: '东京陷落',
+        desc: '安禄山大军渡过黄河，封常清、高仙芝接连退守，东都洛阳失陷。叛军纵兵焚掠，河南郡县多已降附；唐廷急调河西、陇右与安西边军入卫潼关。',
+        effect: (G, S, notes) => {
+          const an = scAnshiOwner(S, 'an'); const anxi = scAnshiOwner(S, 'anxi');
+          if (scOwnerRegionTroops(S, an, 'zhongyuan', 4 * TROOP_SCALE)) notes.push('燕军尽取河南，中原驻军 +4000');
+          if (scOwnerRegionTroops(S, anxi, 'longyou', 4 * TROOP_SCALE)) notes.push('河西、安西边军奉调入援，陇右 +4000');
+          if (S.playerFaction === 'p') { S.morale = clamp(S.morale - 6, 0, 100); S.prestige = clamp(S.prestige - 5, 0, 100); notes.push('洛阳失陷，朝野震动：民心 -6 · 威望 -5'); }
+          else if (S.playerFaction === 'an') { S.prestige = clamp(S.prestige + 5, 0, 100); S.morale = clamp(S.morale + 4, 0, 100); notes.push('燕军威震中原：威望 +5 · 民心 +4'); }
+          else if (S.playerFaction === 'anxi') { S.prestige = clamp(S.prestige + 2, 0, 100); notes.push('安西将士同仇敌忾：威望 +2'); }
+        },
+      },
+      {
+        id: 'anshi_3_yanemperor', date: '756-01-01', title: '安禄山称帝',
+        desc: '安禄山于洛阳称大燕皇帝，改元圣武，以史思明等分道经略。叛军声势达于极点，而唐室上下亦同仇敌忾、勤王之师四集。',
+        effect: (G, S, notes) => {
+          const an = scAnshiOwner(S, 'an');
+          if (S.factions && S.factions[an]) { S.factions[an].name = '大燕'; S.factions[an].aggr = Math.max(S.factions[an].aggr || 0.55, 0.65); }
+          if (scOwnerRegionTroops(S, an, 'hebei', 4 * TROOP_SCALE)) notes.push('大燕整军经武，河北 +4000');
+          if (scOwnerRegionTroops(S, an, 'zhongyuan', 4 * TROOP_SCALE)) notes.push('东都驻军 +4000');
+          if (S.playerFaction === 'p') { S.morale = clamp(S.morale - 3, 0, 100); S.prestige = clamp(S.prestige - 2, 0, 100); notes.push('叛贼僭号，人心浮动：民心 -3 · 威望 -2'); }
+          else if (S.playerFaction === 'anxi') { S.morale = clamp(S.morale + 3, 0, 100); notes.push('唐室号召勤王：民心 +3'); }
+          else if (S.playerFaction === 'an') { S.prestige = clamp(S.prestige + 5, 0, 100); S.morale = clamp(S.morale + 3, 0, 100); notes.push('燕军军心大振：威望 +5 · 民心 +3；可前往「国家 · 政治」登基称帝'); }
+        },
+      },
+      {
+        id: 'anshi_4_tongguan', date: '756-06-13', title: '潼关失守 · 马嵬驿',
+        desc: '哥舒翰被迫出关迎战，灵宝大败，潼关失守。玄宗携贵妃西幸蜀中，至马嵬驿六军哗变，杨国忠伏诛、贵妃缢死；太子李亨北上灵武，收拾残局。',
+        effect: (G, S, notes) => {
+          const tang = scAnshiOwner(S, 'p'); const anxi = scAnshiOwner(S, 'anxi');
+          S.anshiMawayi = true;
+          const gz = S.regions.guanzhong;
+          if (gz.owner === tang) { gz.troops = Math.max(4 * TROOP_SCALE, Math.round(gz.troops * 0.85)); gz.unrest = clamp((gz.unrest || 0) + 12, 0, 100); notes.push('潼关失守：关中守军减员一成半，民怨 +12'); }
+          else notes.push('关中已易手，唐室仓皇西幸，马嵬驿六军哗变');
+          if (S.playerFaction === 'p') { S.morale = clamp(S.morale - 6, 0, 100); S.prestige = clamp(S.prestige - 4, 0, 100); notes.push('玄宗幸蜀、太子北上：民心 -6 · 威望 -4'); }
+          else if (S.playerFaction === 'an') { S.prestige = clamp(S.prestige + 4, 0, 100); S.morale = clamp(S.morale + 4, 0, 100); notes.push('燕军声势更盛：威望 +4 · 民心 +4'); }
+          else if (S.playerFaction === 'anxi') { scOwnerRegionTroops(S, anxi, 'longyou', 5 * TROOP_SCALE); S.prestige = clamp(S.prestige + 3, 0, 100); notes.push('太子诏边军入卫：陇右 +5000 · 威望 +3'); }
+        },
+      },
+      {
+        id: 'anshi_5_lingwu', date: '756-07-12', title: '灵武即位',
+        desc: '太子李亨于灵武城南楼即皇帝位，尊玄宗为太上皇，改元至德；遣使借兵回纥，号召天下勤王。唐室人心复聚，平叛大业有了新的号令中心。',
+        effect: (G, S, notes) => {
+          const tang = scAnshiOwner(S, 'p');
+          S.anshiLingwu = true;
+          if (S.playerFaction === 'p') {
+            const emp = S.emperor && S.emperor.active;
+            S.prestige = clamp(S.prestige + (emp ? 6 : 8), 0, 100); S.morale = clamp(S.morale + 5, 0, 100); S.mod.recruit += 0.08;
+            if (scOwnerRegionTroops(S, 'p', 'guanzhong', 6 * TROOP_SCALE)) notes.push('灵武行在诏令勤王：关中 +6000');
+            notes.push((emp ? '新君即位、号令更一：' : '太子灵武即位、聚拢人心：') + '威望 +' + (emp ? 6 : 8) + ' · 民心 +5 · 征兵 +8%' + (emp ? '' : '；可往「国家 · 政治」登基称帝'));
+          } else if (S.playerFaction === 'anxi') {
+            S.prestige = clamp(S.prestige + 4, 0, 100);
+            if (scOwnerRegionTroops(S, 'p', 'longyou', 5 * TROOP_SCALE)) notes.push('唐廷传檄勤王：陇右 +5000');
+            notes.push('大唐新君即位，安西将士倍受鼓舞：威望 +4');
+          } else {
+            if (scOwnerRegionTroops(S, tang, 'guanzhong', 8 * TROOP_SCALE)) notes.push('唐室新君聚兵关中：唐军 +8000');
+            S.armyMorale = clamp((S.armyMorale || 74) - 4, 0, 100);
+            notes.push('唐室新君即位、人心复聚：燕军军心 -4');
+          }
+        },
+      },
+      {
+        id: 'anshi_6_anshi_death', date: '757-01-05', title: '安禄山被弑',
+        desc: '安庆绪与严庄、李猪儿夜入帐中弑安禄山，自立为帝；叛军内部分裂，史思明据范阳不听号令。燕势由盛转衰，唐室得以重整旗鼓。',
+        effect: (G, S, notes) => {
+          const an = scAnshiOwner(S, 'an');
+          if (S.playerFaction === 'an') {
+            S.armyMorale = clamp((S.armyMorale || 74) - 6, 0, 100); S.prestige = clamp(S.prestige - 4, 0, 100);
+            notes.push('燕宫生变、安庆绪继位：军心 -6 · 威望 -4');
+          } else {
+            if (S.factions && S.factions[an]) S.factions[an].aggr = Math.min(S.factions[an].aggr || 0.55, 0.5);
+            const hb = S.regions.hebei ? S.regions.hebei.troops : 0;
+            if (scOwnerRegionTroops(S, an, 'hebei', -Math.round(hb * 0.12))) notes.push('叛军内讧，河北燕军减员一成二');
+            if (S.playerFaction === 'p') { S.morale = clamp(S.morale + 4, 0, 100); S.prestige = clamp(S.prestige + 3, 0, 100); notes.push('叛军内讧，天下称快：民心 +4 · 威望 +3'); }
+            else if (S.playerFaction === 'anxi') { S.prestige = clamp(S.prestige + 2, 0, 100); notes.push('叛军内讧，正宜整军进取：威望 +2'); }
+          }
+        },
+      },
+      {
+        id: 'anshi_7_huihu', date: '757-10-01', title: '回纥助唐 · 两京光复',
+        desc: '唐军借回纥骑兵，郭子仪等率军收复长安、洛阳；安庆绪败走邺城。两京光复，天下形势为之一振，安史之乱的战局自此转入反攻。',
+        effect: (G, S, notes) => {
+          const an = scAnshiOwner(S, 'an'); const tang = scAnshiOwner(S, 'p');
+          S.anshiHuihu = true;
+          if (S.playerFaction === 'p') {
+            S.prestige = clamp(S.prestige + 10, 0, 100); S.morale = clamp(S.morale + 6, 0, 100); S.mod.atk += 0.04;
+            if (scOwnerRegionTroops(S, 'p', 'guanzhong', 10000)) notes.push('郭子仪与回纥骑兵收复两京：关中 +1 万');
+            if (scOwnerRegionTroops(S, 'p', 'zhongyuan', 8000)) notes.push('中原唐军声势大振：中原 +8000');
+            notes.push('两京光复，天下仰望：威望 +10 · 民心 +6 · 攻击 +4%');
+          } else if (S.playerFaction === 'anxi') {
+            S.prestige = clamp(S.prestige + 6, 0, 100);
+            if (scOwnerRegionTroops(S, 'p', 'longyou', 8000)) notes.push('回纥与唐军并肩反攻：陇右 +8000');
+            if (scOwnerRegionTroops(S, tang, 'guanzhong', 6000)) notes.push('唐军借回纥骑兵反攻关中：唐军 +6000');
+            notes.push('唐军反攻、声威复振：威望 +6');
+          } else {
+            const zy = S.regions.zhongyuan ? S.regions.zhongyuan.troops : 0; const gz = S.regions.guanzhong ? S.regions.guanzhong.troops : 0;
+            if (scOwnerRegionTroops(S, an, 'zhongyuan', -Math.round(zy * 0.12))) notes.push('回纥铁骑入援，中原燕军减员一成二');
+            if (scOwnerRegionTroops(S, an, 'guanzhong', -Math.round(gz * 0.10))) notes.push('关中燕军受挫减员一成');
+            S.morale = clamp(S.morale - 5, 0, 100); S.prestige = clamp(S.prestige - 5, 0, 100);
+            notes.push('唐军得回纥之助大举反攻：民心 -5 · 威望 -5');
+          }
+        },
+      },
+    ],
+  });
 
   const EVENTS = [
     { t: '蝗灾过境', d: '遮天蔽日的蝗群压向农田，郡县告急。', opts: [{ l: '开仓赈灾（粮草 -16 万石，民心 +8）', f: (S) => { S.food -= 160 * FOOD_SCALE; S.morale = clamp(S.morale + 8, 0, 100); } }, { l: '硬撑过去（粮草 -8 万石，民心 -5）', f: (S) => { S.food -= 80 * FOOD_SCALE; S.morale = clamp(S.morale - 5, 0, 100); } }] },
@@ -2067,6 +2216,9 @@
     if (!data.relations || typeof data.relations !== 'object') data.relations = {};
     if (!data.capitals || typeof data.capitals !== 'object') data.capitals = scInitCapitalsForState(data);
     data.terrAnim = {}; data.terrAnimQueue = [];
+    data.eventIdx = Number.isFinite(Number(data.eventIdx)) ? Number(data.eventIdx) : 0;
+    data.eventLog = Array.isArray(data.eventLog) ? data.eventLog : [];
+    data.emperor = Object.assign({ active: false, dynasty: '', title: '', date: '' }, data.emperor || {});
     if (!data.protectorates || typeof data.protectorates !== 'object') data.protectorates = {};
     if (!data.cityAmbushes || typeof data.cityAmbushes !== 'object') data.cityAmbushes = {};
     scNormalizeGeneralState(data);
@@ -2223,6 +2375,11 @@
   }
   // 实时纪年：每个剧本从各自起始年月日起步，随现实时间一日一日流转
   function scStartDateFor(def) {
+    if (def && def.startDate) {
+      const sd = def.startDate;
+      const y = Number(sd.y); const m = clamp(Number(sd.m) || 1, 1, 12); const d = clamp(Number(sd.d) || 1, 1, 30);
+      if (Number.isFinite(y)) return { y, m, d };
+    }
     const ytxt = String((def && def.year) || '');
     let y = 713;
     const m1 = ytxt.match(/公元前\s*(\d+)/);
@@ -2245,9 +2402,59 @@
     if (dt.d > 30) { dt.d = 1; dt.m += 1; }
     if (dt.m > 12) { dt.m = 1; dt.y += 1; if (dt.y === 0) dt.y = 1; }
   }
+  // ===== 安史之乱 · 顺序历史事件链（按年月日依次触发，不跳序） =====
+  function scAnshiOwner(S, key) {
+    if (!S) return key;
+    const pf = S.playerFaction || 'p';
+    if (key === 'p') return pf === 'p' ? 'p' : 'oldp';
+    return pf === key ? 'p' : key;
+  }
+  function scOwnerRegionTroops(S, fid, rid, delta) {
+    const reg = S && S.regions && S.regions[rid];
+    if (!reg || reg.owner !== fid) return false;
+    reg.troops = Math.max(2 * TROOP_SCALE, Math.round((Number(reg.troops) || 0) + Number(delta || 0)));
+    return true;
+  }
+  function scParseEventDate(d) {
+    if (!d) return null;
+    if (typeof d === 'object') return { y: Number(d.y), m: Number(d.m), d: Number(d.d) };
+    const m = String(d).match(/^(-?\d+)[-年](\d{1,2})[-月](\d{1,2})/);
+    if (!m) return null;
+    return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+  }
+  function scEventDateReached(now, want) {
+    const dt = scParseEventDate(want); if (!dt || !now) return false;
+    if (now.y !== dt.y) return now.y > dt.y;
+    if (now.m !== dt.m) return now.m > dt.m;
+    return now.d >= dt.d;
+  }
+  function scEventDateLabel(d) {
+    const dt = scParseEventDate(d);
+    return dt ? `${dt.y < 0 ? '前' + (-dt.y) : dt.y}年${dt.m}月${dt.d}日` : String(d || '');
+  }
+  function scScenarioEventTick(G, S) {
+    if (!S || !S.def || !Array.isArray(S.def.events) || S.duel || S.finished || G.modal) return false;
+    if (!Number.isFinite(Number(S.eventIdx))) S.eventIdx = 0;
+    const list = S.def.events;
+    if (S.eventIdx >= list.length) return false;
+    const ev = list[S.eventIdx];
+    if (!scEventDateReached(S.date, ev.date)) return false;
+    const notes = [];
+    if (typeof ev.effect === 'function') {
+      try { ev.effect(G, S, notes); } catch (err) { if (G) G._evErr = String((err && err.message) || err); }
+    }
+    if (!notes.length) notes.push('史事流转，天下局势为之一变。');
+    S.eventIdx += 1;
+    S.eventLog = Array.isArray(S.eventLog) ? S.eventLog : [];
+    S.eventLog.push({ id: ev.id, title: ev.title, date: ev.date, at: scDateStr(S) });
+    scLog(S, `【${S.def.title} · 第 ${S.eventIdx}/${list.length} 回】${ev.title}（${scEventDateLabel(ev.date)}）`);
+    G.modal = { t: 'scenarioEvent', evId: ev.id, seq: S.eventIdx, total: list.length, title: ev.title, dateLabel: scEventDateLabel(ev.date), desc: ev.desc || '', notes: notes };
+    if (G.playSfx) { try { G.playSfx('policy'); } catch (_) { /* ignore */ } }
+    return true;
+  }
   // 剧本默认主角势力名称与可选势力列表
   const PLAYER_FACTION_NAMES = {
-    qin: '秦国', han: '大汉', tang: '大唐', song: '北宋', ming: '大明', sanguo: '蜀汉',
+    qin: '秦国', han: '大汉', tang: '大唐', anshi: '大唐', song: '北宋', ming: '大明', sanguo: '蜀汉',
     xia: '夏后氏', shang: '商', zhou: '西周', chunqiu: '齐国', zhanguo: '齐国', jin: '东晋',
     nanbei: '北魏', sui: '大隋', wudai: '后周', yuan: '大元', qing: '大清',
   };
@@ -2260,7 +2467,7 @@
     Object.keys(def.factions || {}).forEach((fid) => {
       const f = def.factions[fid];
       if (!f || f.neutral) return;
-      list.push({ id: fid, name: f.name, isDefault: false, role: hostile.includes(fid) ? '敌对割据' : '割据势力', ruler: '', aggr: f.aggr || 0 });
+      list.push({ id: fid, name: f.name, isDefault: false, role: f.role || (hostile.includes(fid) ? '敌对割据' : '割据势力'), ruler: f.ruler || '', aggr: f.aggr || 0, loyal: !!f.loyal });
     });
     return list;
   }
@@ -2308,8 +2515,7 @@
     const owners = {};
     for (let i = 0; i < cOwn.length; i += 1) { if (cOwn[i] && cOwn[i] !== 'neutral') owners[cOwn[i]] = true; }
     Object.keys(owners).forEach((fid) => {
-      let idx = -1;
-      if (fid === 'p' || fid === 'oldp') idx = findHist(fid);
+      let idx = findHist(fid);
       if (idx < 0) idx = bestFor(fid);
       if (idx >= 0) caps[fid] = idx;
     });
@@ -2404,6 +2610,8 @@
     if (factionId && factionId !== 'p' && def.factions && def.factions[factionId] && !def.factions[factionId].neutral) choice = factionId;
     const defaultName = scPlayerFactionDefaultName(def);
     const playerName = choice === 'p' ? defaultName : def.factions[choice].name;
+    const chosenDef = choice !== 'p' ? (def.factions || {})[choice] : null;
+    const isLoyalChoice = !!(chosenDef && chosenDef.loyal);
     const regions = {};
     for (const r of REGIONS) {
       const v = def.map[r.id];
@@ -2431,15 +2639,28 @@
     for (const fid of Object.keys(factions)) relations[fid] = { status: fid === 'neutral' ? 'nap' : 'peace', score: fid === 'neutral' ? 55 : 38, napTurns: fid === 'neutral' ? 99 : 0 };
     if (choice === 'p') {
       (def.hostile || []).forEach((fid) => { if (relations[fid]) { relations[fid].status = 'war'; relations[fid].score = 12; relations[fid].napTurns = 0; } });
+      Object.keys(def.factions || {}).forEach((fid) => {
+        const f = def.factions[fid];
+        if (f && f.loyal && relations[fid] && relations[fid].status !== 'war') relations[fid] = { status: 'ally', score: 72, napTurns: 99 };
+      });
+    } else if (isLoyalChoice) {
+      relations.oldp = { status: 'ally', score: 72, napTurns: 99 };
+      (def.hostile || []).forEach((fid) => { if (relations[fid] && fid !== choice) relations[fid] = { status: 'war', score: 8, napTurns: 0 }; });
     } else {
       relations.oldp = { status: 'war', score: 8, napTurns: 0 };
+      Object.keys(def.factions || {}).forEach((fid) => {
+        const f = def.factions[fid];
+        if (f && f.loyal && fid !== choice && relations[fid]) relations[fid] = { status: 'war', score: 10, napTurns: 0 };
+      });
     }
     const cOwn = new Array(CITIES.length); const cGar = new Array(CITIES.length);
     for (let i = 0; i < CITIES.length; i += 1) {
       const c = CITIES[i]; const ro = regions[REGIONS[c[2]].id];
       cOwn[i] = ro.owner; cGar[i] = c[7] ? Math.max(12 * TROOP_SCALE, Math.round(ro.troops * 0.5)) : Math.max(6 * TROOP_SCALE, Math.round(ro.troops * 0.09));
     }
-    const introLog = choice === 'p' ? def.intro : `你以【${playerName}】势力开局，据一方山河与【${defaultName}】争雄天下。${def.intro}`;
+    const introLog = choice === 'p' ? def.intro : (isLoyalChoice
+      ? `你以【${playerName}】入局，奉唐室正朔、固守西陲，与【${defaultName}】结盟共讨叛军。${def.intro}`
+      : `你以【${playerName}】势力开局，据一方山河与【${defaultName}】争雄天下。${def.intro}`);
     const state = {
       idx, def, playerFaction: choice, playerName,
       turn: 1, maxTurns: def.maxTurns, date: scStartDateFor(def),
@@ -2455,6 +2676,7 @@
       targetRegion: null, warFrom: null, moveFrom: null, moveTo: null, capitals: {}, terrAnim: {}, terrAnimQueue: [],
       econV: ECON_VER, onceActs: { farm: false, trade: false }, marches: [], marchSeq: 0, lastTax: null,
       protectorates: {}, cityAmbushes: {}, generals: [], generalPool: [],
+      eventIdx: 0, eventLog: [], emperor: { active: false, dynasty: '', title: '', date: '' },
     };
     state.capitals = scInitCapitalsForState(state);
     scNormalizeGeneralState(state);
@@ -2813,6 +3035,7 @@
       scAdvanceOneDay(S);
       if (prevY != null && S.date && S.date.y !== prevY) { scCollectAnnualTax(G, S); scYearlyOfficials(G, S); }
       scMarchTickDay(G, S);
+      if (!S.duel && scScenarioEventTick(G, S)) { S.rt.dayAcc = Math.min(S.rt.dayAcc, 0.4); return; }
       if (G.battleAnim) { S.rt.dayAcc = Math.min(S.rt.dayAcc, 0.4); return; }
       if (S.finished || G.modal) { S.rt.dayAcc = Math.min(S.rt.dayAcc, 0.4); return; }
       if (!S.duel) {
@@ -2864,21 +3087,23 @@
     const myRegs = REGIONS.filter((r) => S.regions[r.id].owner === fid);
     if (!myRegs.length) return;
     const rel = S.relations[fid] || (S.relations[fid] = { status: 'peace', score: 38, napTurns: 0 });
+    // 安史之乱选择「安西都护府」时，盟友大唐（oldp）虽不向玩家开战，仍会主动讨伐安史叛军
+    const loyalTangAlly = !!(S.def && S.def.id === 'anshi' && fid === 'oldp' && S.playerFaction === 'anxi');
     if (rel.status === 'tribute') { S.gold += Math.round((16 + fac.aggr * 26) * SILVER_SCALE); return; }
-    if (rel.status === 'ally') { S.gold += Math.round((10 + S.influence * 0.35) * SILVER_SCALE); for (const r of myRegs) S.regions[r.id].troops += Math.max(1, Math.round(S.regions[r.id].troops * 0.02)); return; }
+    if (rel.status === 'ally' && !loyalTangAlly) { S.gold += Math.round((10 + S.influence * 0.35) * SILVER_SCALE); for (const r of myRegs) S.regions[r.id].troops += Math.max(1, Math.round(S.regions[r.id].troops * 0.02)); return; }
     for (const r of myRegs) {
       const reg = S.regions[r.id];
       reg.troops += Math.max(1, Math.round(reg.troops * (0.010 + fac.aggr * 0.012)));
       if (Math.random() < 0.08) { if (reg.barracks < 3) reg.barracks += 1; else if (reg.supply < 3) reg.supply += 1; else if (reg.bridge < 3) reg.bridge += 1; }
       reg.unrest = clamp(reg.unrest - 1.5, 0, 100);
     }
-    if (playerDominant && !fac.rebel && rel.status !== 'war' && Math.random() < 0.10) {
+    if (playerDominant && !fac.rebel && !loyalTangAlly && rel.status !== 'war' && Math.random() < 0.10) {
       rel.status = 'war'; rel.score = Math.min(rel.score, 18);
       scLog(S, `${fac.name}忌惮我方坐大，撕毁前约、举兵相向`);
       G.toast(`${fac.name}转为敌对，边境气氛骤紧`);
       return;
     }
-    if (rel.status !== 'war') return;
+    if (rel.status !== 'war' && !loyalTangAlly) return;
     // 一路攻势：低概率发动，派系越强越可能出手
     if (myRegs.length && Math.random() < 0.15 + fac.aggr * 0.12) {
       const cands = myRegs.filter((r) => S.regions[r.id].troops >= 18 * TROOP_SCALE);
@@ -2887,6 +3112,7 @@
         const from = cands[Math.floor(Math.random() * Math.min(2, cands.length))];
         const targets = ADJ[from.id].filter((id) => {
           const o = S.regions[id].owner; if (o === fid) return false;
+          if (loyalTangAlly) return o === 'an';
           const orel = S.relations[o] || {};
           return orel.status !== 'ally' && orel.status !== 'nap' && orel.status !== 'tribute';
         });
@@ -2912,6 +3138,7 @@
         }
       }
     }
+    if (loyalTangAlly) return;
     // 小股袭城：低概率、单城一次（同样需要行军，途中可被伏击）
     if (!S.finished && Math.random() < 0.05 + fac.aggr * 0.06) {
       const adj = cityAdj();
@@ -3274,6 +3501,59 @@
     state.cases = []; state.caseSeq = 0;
     state.rt = state.rt || {};
     return state;
+  }
+  // ===== 称帝系统（安史之乱分支）：据长安或洛阳、威望 ≥65、备足登基军费即可登基 =====
+  function scProclaimReq(S) {
+    const cOwn = (S && S.cOwn) || [];
+    const xa = CITIES.findIndex((c) => c[0] === '西安');
+    const ly = CITIES.findIndex((c) => c[0] === '洛阳');
+    const ownXa = xa >= 0 && cOwn[xa] === 'p';
+    const ownLy = ly >= 0 && cOwn[ly] === 'p';
+    const ownCap = ownXa || ownLy;
+    const prestige = Math.round(Number(S && S.prestige) || 0);
+    const prest = prestige >= 65;
+    const cost = scWan(80);
+    const goldOK = Math.round(Number(S && S.gold) || 0) >= cost;
+    const already = !!(S && S.emperor && S.emperor.active);
+    return { ownXa, ownLy, ownCap, prestige, prest, cost, goldOK, already, ok: !already && ownCap && prest && goldOK };
+  }
+  function scProclaimEmperor(G, dynasty) {
+    const S = G && G.scen; if (!S) return false;
+    if (S.def && S.def.canProclaimEmperor === false) { if (G.toast) G.toast('此剧本不可称帝'); return false; }
+    const req = scProclaimReq(S);
+    if (req.already) { if (G.toast) G.toast(`陛下已登基称帝（${S.emperor.title}）`); return false; }
+    if (!req.ok) {
+      const miss = [];
+      if (!req.ownCap) miss.push('需据有长安或洛阳之一');
+      if (!req.prest && miss.length < 2) miss.push('威望需达到 65');
+      if (!req.goldOK && miss.length < 2) miss.push(`需银 ${fmtSilver(req.cost)} 备登基大典`);
+      if (G.toast) G.toast('尚不可称帝：' + miss.join('、'));
+      return false;
+    }
+    S.gold = Math.round(Number(S.gold) || 0) - req.cost;
+    S.playerName = dynasty;
+    const rulerName = (S.playerFaction && S.playerFaction !== 'p')
+      ? ((((S.def && S.def.factions) || {})[S.playerFaction] || {}).ruler || '新君')
+      : ((S.def && S.def.ruler) || '新君');
+    S.emperor = { active: true, dynasty, title: dynasty + '皇帝', date: scDateStr(S), year: S.date ? S.date.y : 0, name: rulerName };
+    S.morale = clamp((Number(S.morale) || 0) + 5, 0, 100);
+    S.prestige = clamp((Number(S.prestige) || 0) + 12, 0, 100);
+    S.influence = clamp((Number(S.influence) || 0) + 8, 0, 100);
+    S.armyMorale = clamp((Number(S.armyMorale) || 0) + 5, 0, 100);
+    S.mod.atk = (S.mod.atk || 0) + 0.05;
+    S.mod.def = (S.mod.def || 0) + 0.05;
+    S.mod.recruit = (S.mod.recruit || 0) + 0.06;
+    Object.keys(S.relations || {}).forEach((fid) => {
+      const rel = S.relations[fid]; if (!rel || fid === 'neutral') return;
+      if (rel.status === 'peace' || rel.status === 'nap') rel.score = clamp((Number(rel.score) || 0) - 4, 0, 100);
+    });
+    scLog(S, `【登基称帝】${S.playerName}昭告天下，即皇帝位，建号「${dynasty}」，大赦天下、改元建号`);
+    if (G.playSfx) { try { G.playSfx('policy'); } catch (_) { /* ignore */ } }
+    scFxBurst(G, C.gold);
+    G.policyFx = { t0: G.time || 0, dur: 3.0, name: '登基称帝', catName: '开国大典', catColor: C.gold, desc: `国号「${dynasty}」· 威望 +12 · 民心 +5 · 军心 +5 · 攻防 +5% · 征兵 +6%`, seal: '帝', regions: [] };
+    G.modal = { t: 'info', title: `登基称帝 · ${dynasty}`, desc: `${dynasty}昭告天下，即皇帝位！\n威望 +12 · 民心 +5 · 军心 +5 · 攻击 +5% · 防御 +5% · 征兵 +6%\n从此以正统天子号令四方，完成剧本目标。` };
+    scCheck(G);
+    return true;
   }
   function scNormalizeOfficialState(data) {
     if (!Array.isArray(data.officials) || !data.officials.length) return scInitOfficialState(data);
@@ -5825,13 +6105,16 @@
     // 剧本选择
     // =====================================================================
     function scScenarioOrder() {
-      const arr = SCENARIOS.map((s, i) => ({ s, i }));
-      const sg = arr.find((x) => x.s.id === 'sanguo');
-      if (!sg) return arr.map((x) => x.i);
-      const rest = arr.filter((x) => x !== sg);
-      const hi = rest.findIndex((x) => x.s.id === 'han');
-      if (hi >= 0) { rest.splice(hi + 1, 0, sg); return rest.map((x) => x.i); }
-      return arr.map((x) => x.i);
+      const rest = SCENARIOS.map((s, i) => ({ s, i })).filter((x) => !x.s.branchOf);
+      SCENARIOS.forEach((s, i) => {
+        if (!s.branchOf) return;
+        const base = rest.findIndex((x) => x.s.id === s.branchOf);
+        if (base < 0) { rest.push({ s, i }); return; }
+        let at = base + 1;
+        while (at < rest.length && rest[at].s.branchOf === s.branchOf) at += 1;
+        rest.splice(at, 0, { s, i });
+      });
+      return rest.map((x) => x.i);
     }
     function drawScenarioSelect(t) {
       paperBg(ctx, t);
@@ -5851,13 +6134,14 @@
       for (let i = 0; i < per; i += 1) {
         const idx = order[page * per + i]; if (idx == null) break;
         const s = SCENARIOS[idx];
+        const brLabel = s.branchLabel || '汉室分支剧本';
         const x = 26; const y = 90 + i * 72; const w = 412; const h = 64;
         const sel = G.scenIdx === idx;
         panel(ctx, x, y, w, h, { fill: sel ? '#fff8e8' : 'rgba(252,247,236,.92)', r: 12, lw: sel ? 2.4 : 1.3, stroke: sel ? C.gold : C.line });
         seal(ctx, x + 10, y + 12, s.dyn, 40, sel ? C.red : C.ink2);
         if (s.branchOf) { txt(ctx, '↳', x + 34, y + 22, { size: 15, color: C.gold, weight: 700 }); }
         txt(ctx, `${s.dyn} · ${s.title}`, x + (s.branchOf ? 76 : 62), y + 22, { size: 19, weight: 700 });
-        txt(ctx, `${s.year} · ${s.ruler}${s.branchOf ? ' · 汉室分支剧本' : ''}`, x + (s.branchOf ? 76 : 62), y + 44, { size: 12, color: s.branchOf ? C.red : C.faint });
+        txt(ctx, `${s.year} · ${s.ruler}${s.branchOf ? ' · ' + brLabel : ''}`, x + (s.branchOf ? 76 : 62), y + 44, { size: 12, color: s.branchOf ? C.red : C.faint });
         txt(ctx, s.tag, x + w - 12, y + 18, { size: 11.5, color: C.gold, align: 'right', weight: 700 });
         txt(ctx, s.diff, x + w - 12, y + 38, { size: 11.5, color: C.red, align: 'right' });
         if (prog[s.id]) seal(ctx, x + w - 46, y + 36, '通', 22, C.jade);
@@ -5956,13 +6240,13 @@
         seal(ctx, x + 14, y + 12, ch.name.charAt(0), 38, ch.isDefault ? C.red : pv.color);
         txt(ctx, ch.name, x + 62, y + 25, { size: 19, weight: 700, maxW: 180 });
         txt(ctx, sel ? '✓ 已选' : ch.role, x + cardW - 14, y + 19, { size: 11.5, align: 'right', color: sel ? C.red : C.gold, weight: 700 });
-        txt(ctx, ch.isDefault ? ('剧本主角 · ' + (def.ruler || '天命所归')) : (ch.role + ' · ' + (ch.aggr >= 0.45 ? '兵锋甚锐' : (ch.aggr >= 0.25 ? '伺机而动' : '偏安一隅'))), x + 62, y + 44, { size: 11.2, color: C.faint, maxW: 266 });
+        txt(ctx, ch.isDefault ? ('剧本主角 · ' + (def.ruler || '天命所归')) : (ch.loyal ? (ch.role + (ch.ruler ? ' · ' + ch.ruler : '') + ' · 忠唐藩屏') : (ch.role + (ch.ruler ? ' · ' + ch.ruler : '') + ' · ' + (ch.aggr >= 0.45 ? '兵锋甚锐' : (ch.aggr >= 0.25 ? '伺机而动' : '偏安一隅')))), x + 62, y + 44, { size: 11.2, color: C.faint, maxW: 266 });
         txt(ctx, '据：' + (pv.regionNames.join('、') || '无地'), x + 16, y + 70, { size: 12.5, color: C.ink2, weight: 700, maxW: cardW - 30 });
         txt(ctx, `地域 ${pv.regions} · 城池 ${pv.cities} · 初始兵力约 ${fmtTroops(pv.troops)}`, x + 16, y + 91, { size: 11.8, color: C.ink2, maxW: cardW - 30 });
         const relTxt = ch.isDefault
           ? ('开局敌对：' + ((def.hostile || []).map((fid) => (def.factions[fid] || {}).name).filter(Boolean).join('、') || '无 · 可自由经略'))
-          : (`开局与【${defaultName}】交战 · 其余势力可遣使周旋`);
-        txt(ctx, relTxt, x + 16, y + 111, { size: 10.8, color: ch.isDefault ? C.faint : C.red, maxW: cardW - 30 });
+          : (ch.loyal ? `与【${defaultName}】结盟 · 共讨叛逆` : (`开局与【${defaultName}】交战 · 其余势力可遣使周旋`));
+        txt(ctx, relTxt, x + 16, y + 111, { size: 10.8, color: ch.isDefault ? C.faint : (ch.loyal ? C.jade : C.red), maxW: cardW - 30 });
         G.hot(x, y, cardW, cardH, () => { G.factionPick = ch.id; if (G.playSfx) G.playSfx('select'); });
       });
 
@@ -5976,10 +6260,12 @@
         const py = gridBottom + 16; const ph = Math.min(remain - 16, 204);
         panel(ctx, x0, py, gridW, ph, { fill: 'rgba(252,247,236,.9)', r: 14, lw: 1.3 });
         txt(ctx, `${selCh.name} · 势力详情`, x0 + 22, py + 30, { size: 19, weight: 700, color: selCh.isDefault ? C.red : C.ink });
-        txt(ctx, selCh.isDefault ? `剧本主角 · ${def.ruler} · 天命所归` : `${selCh.role} · 开局与【${defaultName}】交战`, x0 + 22, py + 54, { size: 12.5, color: C.faint });
+        txt(ctx, selCh.isDefault ? `剧本主角 · ${def.ruler} · 天命所归` : (selCh.loyal ? `${selCh.role}${selCh.ruler ? ' · ' + selCh.ruler : ''} · 与【${defaultName}】结盟共讨叛逆` : `${selCh.role}${selCh.ruler ? ' · ' + selCh.ruler : ''} · 开局与【${defaultName}】交战`), x0 + 22, py + 54, { size: 12.5, color: C.faint });
         const desc = selCh.isDefault
           ? `继承【${defaultName}】基业：${def.intro}`
-          : `你选择割据势力【${selCh.name}】，开局据 ${selPv.regionNames.join('、') || '一隅'}，与【${defaultName}】交战；其余势力可遣使通好、结盟或征伐，胜利目标与剧本一致。`;
+          : (selCh.loyal
+            ? `你选择藩屏势力【${selCh.name}】，奉朝廷正朔、据 ${selPv.regionNames.join('、') || '一隅'}，与【${defaultName}】结盟共讨叛逆${def.canProclaimEmperor ? '；乱世之中亦可择机登基称帝、建立新朝' : ''}。胜利目标与剧本一致。`
+            : `你选择割据势力【${selCh.name}】，开局据 ${selPv.regionNames.join('、') || '一隅'}，与【${defaultName}】交战${def.canProclaimEmperor ? '；亦可择机登基称帝' : ''}；其余势力可遣使通好、结盟或征伐，胜利目标与剧本一致。`);
         wrapText(ctx, desc, x0 + 22, py + 82, 500, 21, { size: 13, color: C.ink2, maxW: 500 });
         const rx = x0 + 560; let ry = py + 30;
         const lines = [
@@ -6007,8 +6293,9 @@
       G.hot(1044, 636, 196, 48, () => {
         if (G.loading || G.trans) return;
         const idxNow = G.scenIdx; const fid = selCh.id; const nm = selCh.name;
+        const transSub = selCh.isDefault ? def.ruler : (def.id === 'anshi' ? (fid === 'anxi' ? '藩屏大唐 · 讨贼勤王' : (fid === 'an' ? '范阳起兵 · 争鼎天下' : '以 ' + nm + ' 争雄天下')) : '以 ' + nm + ' 争雄天下');
         startLoading({ dur: 1.35, seal: def.dyn, title: `${def.dyn} · ${def.title}`, sub: `势力：${nm} · 正在穿越时空…`, tip: def.intro.slice(0, 28) + (def.intro.length > 28 ? '…' : ''), cb: () => {
-          startTransition({ seal: nm.charAt(0), title: `${def.title} · ${nm}`, sub: `${def.year} · ${selCh.isDefault ? def.ruler : '以 ' + nm + ' 争雄天下'}`, tag: `第 ${idxNow + 1} 卷 · 历时 ${def.maxTurns} 个月`, dur: 1.2, cb: () => {
+          startTransition({ seal: nm.charAt(0), title: `${def.title} · ${nm}`, sub: `${def.year} · ${transSub}`, tag: `第 ${idxNow + 1} 卷 · 历时 ${def.maxTurns} 个月`, dur: 1.2, cb: () => {
             G.scenIdx = idxNow; G.factionPick = fid; G.openScenario(idxNow, fid);
             G.toast(`已开始游戏：${def.dyn} · ${def.title}（${nm}）`);
           } });
@@ -6071,11 +6358,13 @@
       qin: 'qin', han: 'han', tang: 'suitang', song: 'song', ming: 'yuanmingqing', sanguo: 'sanguo',
       xia: 'chunqiu', shang: 'chunqiu', zhou: 'chunqiu', chunqiu: 'chunqiu', zhanguo: 'zhanguo',
       jin: 'jin', nanbei: 'nanbei', sui: 'suitang', wudai: 'song', yuan: 'yuanmingqing', qing: 'yuanmingqing',
+      anshi: 'suitang',
     };
     const DYN_MAP_NAMES = {
       qin: '秦', han: '汉', tang: '隋唐', song: '宋', ming: '元明清', sanguo: '三国',
       xia: '夏', shang: '商', zhou: '周', chunqiu: '春秋', zhanguo: '战国',
       jin: '晋', nanbei: '南北朝', sui: '隋唐', wudai: '五代', yuan: '元明清', qing: '元明清',
+      anshi: '隋唐',
     };
     const DYN_MAP_IMGS = {};
     function dynMapKeyFor(S) { const id = S && S.def && S.def.id; return DYN_MAP_FILES[id] || 'zhanguo'; }
@@ -7192,12 +7481,22 @@
           const regs = ownedBy[fid]; const ans = regs.map((id) => anchors[id]).filter(Boolean);
           if (!ans.length) return;
           let sx = 0; let sy = 0; ans.forEach((an) => { sx += an.bx; sy += an.by; });
-          const bx = sx / ans.length; const by = sy / ans.length + 6;
+          const bx = sx / ans.length; let by = sy / ans.length + 6;
           if (bx < MAP_FIT.x + 40 || bx > MAP_FIT.x + MAP_FIT.w - 40 || by < MAP_FIT.y + 30 || by > MAP_FIT.y + MAP_FIT.h - 26) return;
           const fname = fid === 'p' ? (S.playerName || scFactionName(S, 'p')) : ((S.factions[fid] && S.factions[fid].name) || scOwnerName(S, fid));
           const col = scOwnerColor(fid);
+          // 避让都城题签：若势力大名与金环都城牌重叠，则上移到题签之上，保证两处文字都清晰
+          const fpx = fname.length > 4 ? 16 : 20;
+          ctx.save(); ctx.font = `900 ${fpx}px ${FONT}`; const fw = ctx.measureText(fname).width; ctx.restore();
+          capMap.forEach((label0, ci) => {
+            const a0 = ca[ci]; if (!a0) return;
+            const capBy = a0.y - sz - 14;
+            if (Math.abs(bx - a0.x) < fw / 2 + 44 && Math.abs(by - (capBy - 11)) < 32) {
+              by = capBy - 36;
+            }
+          });
           ctx.save();
-          ctx.globalAlpha = 0.84; ctx.font = `900 ${fname.length > 4 ? 16 : 20}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.globalAlpha = 0.84; ctx.font = `900 ${fpx}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.shadowColor = 'rgba(250,244,230,.92)'; ctx.shadowBlur = 6;
           ctx.lineWidth = 5.2; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(250,244,230,.92)'; ctx.strokeText(fname, bx, by);
           ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.fillText(fname, bx, by);
@@ -7668,7 +7967,9 @@
       });
       seal(ctx, 104, 13, def.dyn, 32, C.red);
       txt(ctx, `${def.dyn} · ${def.title}`, 144, 25, { size: 16.5, weight: 700, maxW: 160 });
-      txt(ctx, (S.playerFaction && S.playerFaction !== 'p') ? `${S.playerName} · 争雄天下` : `${def.year} · ${def.ruler}`, 144, 41, { size: 10.5, color: C.faint, maxW: 160 });
+      const headRole = def.id === 'anshi' ? (S.playerFaction === 'anxi' ? '藩屏大唐' : (S.playerFaction === 'an' ? '范阳起兵' : '大唐守国')) : '争雄天下';
+      const empHead = (S.emperor && S.emperor.active) ? `${S.emperor.title} · ${S.playerName}` : ((S.playerFaction && S.playerFaction !== 'p') ? `${S.playerName} · ${headRole}` : `${def.year} · ${def.ruler}`);
+      txt(ctx, empHead, 144, 41, { size: 10.5, color: (S.emperor && S.emperor.active) ? C.red : C.faint, maxW: 160 });
       txt(ctx, scDateStr(S), 306, 23, { size: 13.5, weight: 700, color: C.ink });
       if (!S.duel) {
         btn(ctx, { x: 1124, y: 12, w: 118, h: 36 }, '存 / 读 档', { size: 13.5 });
@@ -8225,7 +8526,15 @@
       if (id === 'tech') { const e = scOfficialEffects(S); return `科技 ${Math.round(S.tech)} · 每月 +${((S.mod.techTurn || 0) + (e.techTurn || 0) + (S.attraction > 65 ? 1 : 0)).toFixed(1)}`; }
       if (id === 'military') return `军队 ${fmtTroops(scGrandTroops(S))} 人 · 军心 ${Math.round(S.armyMorale || 0)} · 俘虏 ${fmtTroops(S.prisoners || 0)}`;
       if (id === 'diplo') { const rel = S.relations || {}; const war = Object.keys(rel).filter((f) => rel[f].status === 'war').length; const ally = Object.keys(rel).filter((f) => rel[f].status === 'ally').length; return `盟邦 ${ally} · 交战 ${war}`; }
-      if (id === 'politics') return `威望 ${Math.round(S.prestige)} · 腐败 ${Math.round(S.corruption || 0)}% · 官员 ${OFFICE_ORDER.filter((k) => S.offices && S.offices[k]).length}/7 · 案件 ${(S.cases || []).length}`;
+      if (id === 'politics') {
+        let extra = '';
+        if (S.def && S.def.canProclaimEmperor) {
+          extra += ` · ${S.emperor && S.emperor.active ? '皇帝 ' + S.emperor.title : '未称帝'}`;
+          const evn = (S.def.events || []).length;
+          if (evn) extra += ` · 大事 ${Math.min(Number(S.eventIdx) || 0, evn)}/${evn}`;
+        }
+        return `威望 ${Math.round(S.prestige)} · 腐败 ${Math.round(S.corruption || 0)}% · 官员 ${OFFICE_ORDER.filter((k) => S.offices && S.offices[k]).length}/7 · 案件 ${(S.cases || []).length}${extra}`;
+      }
       return '';
     }
     function scDrawCountryBody(S, sec, bx, by, bw, bh, m, interactive) {
@@ -8333,7 +8642,10 @@
         txt(ctx, `大鸿胪在任时外交基础 +6 · 高威望与影响力更易结盟 · 朝贡国岁岁来朝`, bx, by + 236, { size: 10.5, color: C.faint, maxW: bw - 200 });
       } else if (sec === 'politics') {
         const eff = scOfficialEffects(S); const cf = S.courtFactions || {};
-        txt(ctx, `威望 ${Math.round(S.prestige)} · 民心 ${Math.round(scEffectiveMorale(S))} · 腐败 ${Math.round(S.corruption || 0)}% · 军心 ${Math.round(S.armyMorale || 0)} · 在任官员 ${OFFICE_ORDER.filter((k) => S.offices && S.offices[k]).length}/7`, bx, by + 4, { size: 11.8, weight: 700, color: C.ink, maxW: bw - 4 });
+        const isAnshiEmp = !!(S.def && S.def.canProclaimEmperor);
+        const empActive = !!(S.emperor && S.emperor.active);
+        const empTxt = isAnshiEmp ? ` · 皇位 ${empActive ? S.emperor.title : '未称帝'}` : '';
+        txt(ctx, `威望 ${Math.round(S.prestige)} · 民心 ${Math.round(scEffectiveMorale(S))} · 腐败 ${Math.round(S.corruption || 0)}% · 军心 ${Math.round(S.armyMorale || 0)} · 在任官员 ${OFFICE_ORDER.filter((k) => S.offices && S.offices[k]).length}/7${empTxt}`, bx, by + 4, { size: 11.8, weight: 700, color: C.ink, maxW: bw - 4 });
         COURT_FACTION_ORDER.forEach((fk, i) => {
           const x = bx + i * 222; const fd = COURT_FACTIONS[fk]; const v = clamp(Math.round(cf[fk] || 0), 0, 100);
           txt(ctx, `${fd.name} ${v}`, x, by + 28, { size: 11, weight: 700, color: fd.color });
@@ -8350,9 +8662,14 @@
         btn(ctx, { x: bx, y: by + 136, w: 176, h: 32 }, '官员任免 · 抄家', { primary: true, size: 12.5 }); hot(bx, by + 136, 176, 32, () => { G.modal = { t: 'officials', opPage: 0 }; });
         btn(ctx, { x: bx + 186, y: by + 136, w: 156, h: 32 }, `案件审理（${(S.cases || []).length}）`, { size: 12.5, primary: (S.cases || []).length > 0 }); hot(bx + 186, by + 136, 156, 32, () => { G.modal = { t: 'court', page: 0 }; });
         btn(ctx, { x: bx + 352, y: by + 136, w: 156, h: 32 }, '查看百官与派别', { size: 12 }); hot(bx + 352, by + 136, 156, 32, () => { G.modal = { t: 'officials', opPage: 0 }; });
+        if (isAnshiEmp) {
+          btn(ctx, { x: bx + 518, y: by + 136, w: 190, h: 32 }, empActive ? `已称帝 · ${S.emperor.dynasty}` : '登基称帝', { size: 12.5, primary: !empActive, disabled: empActive });
+          if (!empActive) hot(bx + 518, by + 136, 190, 32, () => { G.modal = { t: 'emperor', page: 0 }; });
+        }
         txt(ctx, '官员特有政略仅在对应官职生效，如诸葛亮任丞相：腐败永久≤10、收入+20%、攻击+20%、民心+10；他职不生效。', bx, by + 188, { size: 10.3, color: C.ink2, maxW: bw - 6 });
         txt(ctx, `官员随年龄增长，寿元尽则病逝（当前平均年龄 ${Math.round((S.officials || []).filter((o) => o.alive !== false).reduce((a, o) => a + o.age, 0) / Math.max(1, (S.officials || []).filter((o) => o.alive !== false).length))} 岁）；「抄家」可籍没家产充实国库并震慑贪腐。`, bx, by + 212, { size: 10.1, color: C.faint, maxW: bw - 6 });
         txt(ctx, `腐败影响：每 10 点削减约 4% 收入；御史大夫/清流官员/抄家可压低腐败；清流≥60 额外每月减 0.5 腐败，革新≥60 科技与收入增益，守旧≥60 稳定，军功≥60 军心与攻势增益。`, bx, by + 234, { size: 10.1, color: C.faint, maxW: bw - 6 });
+        if (isAnshiEmp) txt(ctx, `称帝条件：据有长安或洛阳之一 · 威望≥65 · 军费 ${fmtSilver(scWan(80))}；称帝后威望+12、民心+5、军心+5、攻防+5%、征兵+6%。`, bx, by + 256, { size: 10.1, color: C.red2, maxW: bw - 6 });
       }
     }
     function scDrawCountryModal(m, cx) {
@@ -8365,7 +8682,7 @@
       panel(ctx, 178, 32, 924, 652, { fill: '#faf4e4', r: 18, lw: 2 });
       drawGuochaoFrame(ctx, 188, 42, 904, 632, 'rgba(176,138,62,.5)');
       txt(ctx, '国 家', cx, 68, { size: 24, align: 'center', weight: 800, color: C.red });
-      txt(ctx, `威望 ${Math.round(S.prestige)} · 当前军队 ${fmtTroops(scGrandTroops(S))} 人 · 国库 ${fmtSilver(S.gold)} · 粮草 ${fmtFood(S.food)} · 民心 ${Math.round(scEffectiveMorale(S))} · 腐败 ${Math.round(S.corruption || 0)}% · 军心 ${Math.round(S.armyMorale || 0)} · 俘虏 ${fmtTroops(S.prisoners || 0)}`, cx, 90, { size: 10.8, align: 'center', color: C.ink2, maxW: 840 });
+      txt(ctx, `威望 ${Math.round(S.prestige)} · 当前军队 ${fmtTroops(scGrandTroops(S))} 人 · 国库 ${fmtSilver(S.gold)} · 粮草 ${fmtFood(S.food)} · 民心 ${Math.round(scEffectiveMorale(S))} · 腐败 ${Math.round(S.corruption || 0)}% · 军心 ${Math.round(S.armyMorale || 0)} · 俘虏 ${fmtTroops(S.prisoners || 0)}${(S.def && S.def.canProclaimEmperor) ? ` · 皇位 ${S.emperor && S.emperor.active ? S.emperor.title : '未称帝'}` : ''}`, cx, 90, { size: 10.8, align: 'center', color: C.ink2, maxW: 840 });
       btn(ctx, { x: 1010, y: 46, w: 64, h: 26 }, '关闭', { size: 12 });
       G.hot(1010, 46, 64, 26, () => { G.modal = null; });
       const SECS = [
@@ -8405,6 +8722,83 @@
         }
       });
       txt(ctx, '点击栏目标题即可缓缓展开或收起 · 政策 / 经济 / 科技 / 军事 / 外交 / 政治 尽归「国家」一册', cx, 663, { size: 10.2, align: 'center', color: C.faint });
+    }
+    function scDrawScenarioEventModal(m, cx) {
+      const desc = String(m.desc || '');
+      const notes = Array.isArray(m.notes) ? m.notes : [];
+      const descLines = Math.max(2, Math.ceil(desc.length / 25));
+      const noteLines = notes.reduce((a, nt) => a + Math.max(1, Math.ceil(String(nt).length / 32)), 0);
+      const h = Math.min(648, Math.max(360, 180 + descLines * 25 + noteLines * 24 + 82));
+      const pw = 588; const px = (W - pw) / 2; const py = Math.max(20, (H - h) / 2);
+      panel(ctx, px, py, pw, h, { fill: '#faf4e4', r: 18, lw: 2 });
+      drawGuochaoFrame(ctx, px + 8, py + 8, pw - 16, h - 16, 'rgba(176,138,62,.45)');
+      seal(ctx, cx - 22, py + 18, '史', 44, C.red);
+      txt(ctx, `第 ${m.seq || 1} / ${m.total || 1} 回 · ${m.title || '史事'}`, cx, py + 82, { size: 23, align: 'center', weight: 800, color: C.red, maxW: pw - 70 });
+      txt(ctx, `《${(G.scen && G.scen.def && G.scen.def.title) || '剧本'}》· ${m.dateLabel || ''}`, cx, py + 108, { size: 12, align: 'center', color: C.faint });
+      let yy = wrapText(ctx, desc, px + 44, py + 138, pw - 88, 24, { size: 14.2, color: C.ink2 });
+      yy += 12;
+      ctx.beginPath(); ctx.moveTo(px + 44, yy - 4); ctx.lineTo(px + pw - 44, yy - 4); ctx.strokeStyle = 'rgba(176,138,62,.4)'; ctx.lineWidth = 1; ctx.stroke();
+      yy += 16;
+      const by = py + h - 58;
+      notes.forEach((nt) => {
+        if (yy > by - 14) return;
+        rr(ctx, px + 48, yy - 5, 6, 6, 2); ctx.fillStyle = C.gold; ctx.fill();
+        wrapText(ctx, nt, px + 62, yy, pw - 106, 19, { size: 12.1, color: C.ink2 });
+        yy += Math.max(1, Math.ceil(String(nt).length / 32)) * 19 + 5;
+      });
+      btn(ctx, { x: cx - 88, y: by, w: 176, h: 42 }, '知道了', { primary: true, size: 17 });
+      G.hot(cx - 88, by, 176, 42, () => {
+        G.modal = null;
+        const Sx = G.scen;
+        if (Sx && !Sx.duel) { try { saveAutoScenario(G, Sx, true); } catch (_) { /* ignore */ } }
+        try { scCheck(G); } catch (_) { /* ignore */ }
+      });
+    }
+    function scDrawEmperorModal(m, cx) {
+      const S = G.scen; if (!S) { G.modal = null; return; }
+      const req = scProclaimReq(S); const emp = S.emperor || {};
+      const pw = 600; const ph = 536; const px = (W - pw) / 2; const py = 92;
+      panel(ctx, px, py, pw, ph, { fill: '#faf4e4', r: 18, lw: 2 });
+      drawGuochaoFrame(ctx, px + 8, py + 8, pw - 16, ph - 16, 'rgba(176,138,62,.45)');
+      seal(ctx, px + 46, py + 20, '帝', 42, C.gold);
+      txt(ctx, req.already ? '已 登 大 宝' : '登 基 称 帝', cx, py + 48, { size: 24, align: 'center', weight: 800, color: C.red });
+      txt(ctx, `${S.def.dyn} · ${S.def.title} · 昭告天下，定鼎建号`, cx, py + 74, { size: 12, align: 'center', color: C.faint });
+      btn(ctx, { x: px + pw - 64, y: py + 16, w: 48, h: 26 }, '关闭', { size: 11.5 });
+      G.hot(px + pw - 64, py + 16, 48, 26, () => { G.modal = null; });
+      rr(ctx, px + 22, py + 96, pw - 44, 50, 10); ctx.fillStyle = req.already ? 'rgba(158,47,40,.09)' : 'rgba(42,33,24,.05)'; ctx.fill();
+      if (req.already) txt(ctx, `当今皇帝：${emp.title || ''}${emp.name ? ' · ' + emp.name : ''} · 国号「${emp.dynasty || ''}」${emp.date ? ' · ' + emp.date : ''}`, cx, py + 121, { size: 13, weight: 700, color: C.red, align: 'center', maxW: pw - 60 });
+      else txt(ctx, `皇位：未称帝 · 登基大典军费 ${fmtSilver(req.cost)}`, cx, py + 121, { size: 13, weight: 700, color: C.ink2, align: 'center' });
+      if (!req.already) {
+        const rows = [
+          [req.ownCap, `据有长安或洛阳之一（长安 ${req.ownXa ? '✓ 在握' : '✗ 未克'} · 洛阳 ${req.ownLy ? '✓ 在握' : '✗ 未克'}）`],
+          [req.prest, `威望达到 65（当前 ${req.prestige}）`],
+          [req.goldOK, `备足登基大典军费 ${fmtSilver(req.cost)}（国库 ${fmtSilver(S.gold)}）`],
+        ];
+        rows.forEach((r, i) => {
+          const yy = py + 174 + i * 31;
+          rr(ctx, px + 30, yy - 15, pw - 60, 27, 8); ctx.fillStyle = r[0] ? 'rgba(61,107,92,.10)' : 'rgba(158,47,40,.08)'; ctx.fill();
+          txt(ctx, (r[0] ? '✓ ' : '✗ ') + r[1], px + 44, yy, { size: 12.5, weight: 700, color: r[0] ? C.jade : C.red, maxW: pw - 88 });
+        });
+        txt(ctx, '择定国号 · 昭告天下', cx, py + 282, { size: 13, weight: 700, color: C.red, align: 'center' });
+        const names = ['大唐', '大燕', '大齐', '大夏', '大周'];
+        const bw = 96; const gap = 10;
+        const pref = S.playerFaction === 'an' ? '大燕' : (S.playerFaction === 'p' ? '大唐' : '大夏');
+        names.forEach((nm, i) => {
+          const sx = cx - (names.length * bw + (names.length - 1) * gap) / 2 + i * (bw + gap); const sy = py + 300;
+          btn(ctx, { x: sx, y: sy, w: bw, h: 40 }, nm, { size: 15, primary: req.ok && nm === pref, disabled: !req.ok });
+          if (req.ok) G.hot(sx, sy, bw, 40, () => { scProclaimEmperor(G, nm); });
+        });
+        const tip = req.ok
+          ? '称帝后：威望 +12 · 民心 +5 · 军心 +5 · 攻击/防御 +5% · 征兵 +6%，并达成剧本「登基称帝」目标。'
+          : '尚未满足条件：先攻取长安或洛阳、提升威望并备足军费，方可登基称帝。';
+        wrapText(ctx, tip, cx, py + 380, pw - 76, 22, { size: 12.2, align: 'center', color: req.ok ? C.ink2 : C.faint });
+        txt(ctx, `当前：威望 ${Math.round(S.prestige || 0)} · 国库 ${fmtSilver(S.gold)} · 都城 ${req.ownXa ? '长安在握' : (req.ownLy ? '洛阳在握' : '未克')}`, cx, py + 448, { size: 11.5, align: 'center', color: C.faint, maxW: pw - 50 });
+      } else {
+        wrapText(ctx, '你已登基称帝，可继续经略四方、一统天下。称帝加成：威望 +12、民心 +5、军心 +5、攻击与防御 +5%、征兵 +6%。', cx, py + 226, pw - 84, 25, { size: 14, align: 'center', color: C.ink2 });
+      }
+      const by = py + ph - 56;
+      btn(ctx, { x: cx - 80, y: by, w: 160, h: 40 }, req.already ? '朕知道了' : '暂不称帝', { primary: req.already, size: 15 });
+      G.hot(cx - 80, by, 160, 40, () => { G.modal = null; });
     }
     function scDrawOfficialsModal(m, cx) {
       const S = G.scen; if (!S) { G.modal = null; return; }
@@ -9300,6 +9694,10 @@
             scCheck(G);
           });
         });
+      } else if (m.t === 'scenarioEvent') {
+        scDrawScenarioEventModal(m, cx);
+      } else if (m.t === 'emperor') {
+        scDrawEmperorModal(m, cx);
       } else if (m.t === 'generals') {
         if (!S) { G.modal = null; return; }
         if (!Array.isArray(S.generals)) scNormalizeGeneralState(S);
@@ -9848,7 +10246,7 @@
     G.leaveBattle = G.leaveDuel;
 
     // 测试/调试入口
-    G.debug = { ECON: { SILVER_SCALE, FOOD_SCALE, TROOP_SCALE, MIN_GARR }, scGDP, scGrandTroops, scOfficialEffects, scFactionEffects, scEffectiveMorale, scAssignOfficial, scConfiscateOfficial, scYearlyOfficials, scSpawnCase, scApplyCaseOption, scTriggerCalamity, scResolveCalamity, scCanRelieveCalamity, scRecruitPrisoners, scRansomPrisoners, scReleasePrisoners, scAddPrisoners, scMonthlyDesertion, scCourtMonthlyTick, scLootCity, scLootRegion, scFindPincerPartner, scPlayerEncircle, scEncircleCost, scMountainCross, scInvestTech, scGrandTroops, scMoveCityTroops, scAttackAmount, scCityToRegionDistRaw, scPushMapFx, scOpenCityMoveModal, scSetCityAmbush, scTryCityAmbush, scFoundedProtectorate, scProtectorateCost, scProtectorateDef, scIsBorderRegion, scAssignGeneral, scRecruitGeneral, scGeneralCityBonus, scGeneralRegionBonus, scGeneralCost, scGeneralAtCity, scGeneralAtRegion, scNormalizeGeneralState, scRosterForState, scTaxIncomeAt, scCollectAnnualTax, scAdvanceOneDay, scStartRegionMarch, scStartCityMarch, scMarchTickDay, scTryAutoAmbush, scPlayerAmbush, scAmbushCost, scMarchDays, scRegionDistRaw, scCityDistRaw, scPolicyCost, scAction, scBuild, scPlayerAttack, scCityAttack, scResolveAttack, scRegionWinChance, warSourceId, scFactionTint, scMoveTroops, scHandleCapitalLosses, scInitCapitalsForState, scBestRemainingCity, scPushTerrAnim, scRegionTerrItems, territoryAnimCanvasFor, scTerrAnimTick, cityLayoutFor, cityDisplayUV, cityMapUVFor, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS, scScenarioFactions, scFactionPreview, scPlayerFactionDefaultName, saveScenarioSlot, loadScenarioSlot, deleteScenarioSlot, loadScenarioSaves, restoreScenarioFromSave, saveAutoScenario, findLatestSaveForScenario, SAVE_SLOTS };
+    G.debug = { ECON: { SILVER_SCALE, FOOD_SCALE, TROOP_SCALE, MIN_GARR }, scGDP, scGrandTroops, scOfficialEffects, scFactionEffects, scEffectiveMorale, scAssignOfficial, scConfiscateOfficial, scYearlyOfficials, scSpawnCase, scApplyCaseOption, scTriggerCalamity, scResolveCalamity, scCanRelieveCalamity, scRecruitPrisoners, scRansomPrisoners, scReleasePrisoners, scAddPrisoners, scMonthlyDesertion, scCourtMonthlyTick, scLootCity, scLootRegion, scFindPincerPartner, scPlayerEncircle, scEncircleCost, scMountainCross, scInvestTech, scGrandTroops, scMoveCityTroops, scAttackAmount, scCityToRegionDistRaw, scPushMapFx, scOpenCityMoveModal, scSetCityAmbush, scTryCityAmbush, scFoundedProtectorate, scProtectorateCost, scProtectorateDef, scIsBorderRegion, scAssignGeneral, scRecruitGeneral, scGeneralCityBonus, scGeneralRegionBonus, scGeneralCost, scGeneralAtCity, scGeneralAtRegion, scNormalizeGeneralState, scRosterForState, scTaxIncomeAt, scCollectAnnualTax, scAdvanceOneDay, scStartRegionMarch, scStartCityMarch, scMarchTickDay, scTryAutoAmbush, scPlayerAmbush, scAmbushCost, scMarchDays, scRegionDistRaw, scCityDistRaw, scPolicyCost, scAction, scBuild, scPlayerAttack, scCityAttack, scResolveAttack, scRegionWinChance, warSourceId, scFactionTint, scMoveTroops, scHandleCapitalLosses, scInitCapitalsForState, scProclaimReq, scProclaimEmperor, scScenarioEventTick, scAnshiOwner, scBestRemainingCity, scPushTerrAnim, scRegionTerrItems, territoryAnimCanvasFor, scTerrAnimTick, cityLayoutFor, cityDisplayUV, cityMapUVFor, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS, scScenarioFactions, scFactionPreview, scPlayerFactionDefaultName, saveScenarioSlot, loadScenarioSlot, deleteScenarioSlot, loadScenarioSaves, restoreScenarioFromSave, saveAutoScenario, findLatestSaveForScenario, SAVE_SLOTS };
     // 兼容热更新/外部调试
     G.openScenario = function (i, factionId) {
       G.loading = null; G.trans = null; G.mapFx = []; G.policyFx = null; G.battleAnim = null; G.battleQueue = [];
