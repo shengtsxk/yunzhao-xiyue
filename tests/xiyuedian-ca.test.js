@@ -198,7 +198,7 @@ test('1.6.2 / 游戏 2.4：全屏可拖拽缩放地图、城市可实际占领',
   assert.match(game, /anchors\.cities = cityA/);
   assert.match(game, /function clickCity\(i\)/);
   assert.match(game, /function scCityAttack\(G, from, to, stratId\)/);
-  assert.match(game, /cOwn\[to\] = 'p'; S\.cGar\[to\] = Math\.max\(6, att - loss\)/);
+  assert.match(game, /S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;/);
   assert.match(game, /function scCityFlipCheck\(S, ri\)/);
   assert.match(game, /AI 袭城/);
   assert.match(game, /S\.cOwn\[toC\] = fid/);
@@ -281,7 +281,7 @@ test('曦月殿 UI 优化：城市悬停签、进攻虚线、区域水印、图�
   assert.match(game, /选中城池与可攻邻城：图标之上画金环、进攻虚线/);
   assert.match(game, /九域水墨地名水印/);
   assert.match(game, /图 例/);
-  assert.match(game, /国库白银（按两计）/);
+  assert.match(game, /国库白银：/);
 });
 
 test('钢琴皮肤自定义：6 套预设 + 自定义 8 色配色盘 + 持久化 + 实时预览', () => {
@@ -343,7 +343,7 @@ test('争雄改版：与剧本同图同法、默认唐朝舆图、实时自由�
   assert.match(game, /function duelApplyWorld\(G, msg\)/);
   assert.match(game, /k: 'duelWorld'/);
   assert.match(game, /实时自由 · 无回合/);
-  assert.match(game, /无回合 · 不限行动 · 银粮按日入账/);
+  assert.match(game, /每年正月收税 · 行军可遭伏击/);
   assert.doesNotMatch(game, /行动点|行动力/);
   assert.match(game, /DS\.duelRt\.acc \+= dt/);
   assert.match(game, /正在寻找在线对手/);
@@ -389,12 +389,12 @@ test('势力疆域填色：按最近城池归属给整片陆地染上各势力�
 
 test('大征兵：每次征兵按兵源与国库一次征召大量兵员', () => {
   assert.match(game, /function scRecruitPlan\(S\)/);
-  assert.match(game, /const afford = Math\.max\(0, Math\.floor\(Math\.min\(S\.gold \/ 2, S\.food \/ 1\.2\)\)\)/);
-  assert.match(game, /const want = Math\.round\(\(avail \* 0\.15 \+ 80\) \* \(1 \+ \(S\.mod && S\.mod\.recruit/);
+  assert.match(game, /const afford = Math\.max\(0, Math\.floor\(Math\.min\(S\.gold \/ 12, S\.food \/ 0\.8\)\)\)/);
+  assert.match(game, /const want = Math\.round\(\(avail \* 0\.0025 \+ 25 \* TROOP_SCALE\) \* \(1 \+ \(S\.mod && S\.mod\.recruit/);
   assert.match(game, /const add = Math\.max\(0, Math\.min\(avail, afford, want\)\)/);
-  assert.match(game, /costG: Math\.round\(add \* 2\), costF: Math\.round\(add \* 1\.2\)/);
+  assert.match(game, /costG: Math\.round\(add \* 12\), costF: Math\.round\(add \* 0\.8\)/);
   assert.match(game, /大征兵：\$\{rid/);
-  assert.match(game, /本次 \+\$\{rPlan\.add\}/);
+  assert.match(game, /本次 \+\$\{fmtTroops\(rPlan\.add\)\}/);
 });
 
 test('自由实时决策：无回合制、年月日流转、慢节奏 AI、唐朝敌对势力、税率调整、桥梁显形与城标防重叠', () => {
@@ -432,8 +432,8 @@ test('自由实时决策：无回合制、年月日流转、慢节奏 AI、唐�
   assert.match(game, /已修桥梁显形/);
   assert.match(game, /桥 Lv\.\$\{lv\}/);
   // 银两重定
-  assert.match(game, /bridge: \{ name: '修桥', cost: 120, food: 30 \}/);
-  assert.match(game, /costG: Math\.round\(add \* 2\), costF: Math\.round\(add \* 1\.2\)/);
+  assert.match(game, /bridge: \{ name: '修桥', cost: 120 \* SILVER_SCALE, food: 30 \* FOOD_SCALE \}/);
+  assert.match(game, /costG: Math\.round\(add \* 12\), costF: Math\.round\(add \* 0\.8\)/);
 });
 
 test('游戏音频 v2：五首国风配乐、音量与曲目面板、战事音效；钢琴皮肤上传；在线自动搜谱（简谱空间/BitMidi/网页曲谱）', () => {
@@ -541,7 +541,8 @@ test('剧本模式：势力选择、开始游戏、保存/读取/自动存档与
   assert.match(game, /function saveAutoScenario\(G, S, force\)/);
   assert.match(game, /function findLatestSaveForScenario\(scenId\)/);
   assert.match(game, /function deleteScenarioSlot\(key\)/);
-  assert.match(game, /S\.rt\.dayAcc -= RT_DAY_SEC; guard \+= 1;\s+scAdvanceOneDay\(S\);\s+if \(!S\.duel && S\.date && \(S\.date\.d === 1 \|\| S\.date\.d === 11 \|\| S\.date\.d === 21\)\) saveAutoScenario\(G, S\);/);
+  assert.match(game, /S\.rt\.dayAcc -= RT_DAY_SEC; guard \+= 1;\s+const prevY = S\.date \? S\.date\.y : null;\s+scAdvanceOneDay\(S\);\s+if \(prevY != null && S\.date && S\.date\.y !== prevY\) scCollectAnnualTax\(G, S\);\s+scMarchTickDay\(G, S\);/);
+  assert.match(game, /if \(!S\.duel && S\.date && \(S\.date\.d === 1 \|\| S\.date\.d === 11 \|\| S\.date\.d === 21\)\) saveAutoScenario\(G, S\);/);
   assert.match(game, /if \(m\.t === 'save'\)/);
   assert.match(game, /剧本存档/);
   assert.match(game, /覆盖保存/);
@@ -702,13 +703,13 @@ test('1.7.3：安卓后台听歌前台服务、通知栏控制与网页端桥接
 test('最新迭代：删除行动力，新增州域调兵，AI 都城失陷二选一（迁都或臣服）', () => {
   assert.doesNotMatch(game, /行动点|行动力/);
   assert.match(game, /实时自由 · 无回合 · 不限行动/);
-  assert.match(game, /无回合 · 不限行动 · 银粮按日入账/);
+  assert.match(game, /每年正月收税 · 行军可遭伏击/);
   // 调兵
   assert.match(game, /function scMoveTroops\(G, fromId, toId, amount\)/);
   assert.match(game, /l: '调兵', s: '州域调遣', k: 'troop'/);
   assert.match(game, /m\.t === 'troop'/);
   assert.match(game, /调 兵 · 州 域 增 援/);
-  assert.match(game, /本次将调 \$\{amount\} 人/);
+  assert.match(game, /本次将调 \$\{fmtTroops\(amount\)\} 人/);
   assert.match(game, /function warSourceId\(S\)/);
   // 都城与失陷
   assert.match(game, /function scInitCapitalsForState\(S\)/);
@@ -744,8 +745,9 @@ test('最新迭代：攻城疆域渐染、举国臣服自西向东渐红、城�
   const idxRegPush = game.indexOf('if (riT >= 0) scPushRegionTerrAnim(S, riT, sideOwner, { dur: 1.05, waveSpan: 0.32 });');
   const idxRegSync = game.indexOf('to.owner = sideOwner; to.troops = remain; scSyncRegionCities(S, toId, sideOwner);');
   assert.ok(idxRegPush > 0 && idxRegSync > idxRegPush);
-  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: 'p' \}\], \{ dur: 1\.3, replace: true \}\);\s*\n\s*S\.cOwn\[to\] = 'p'; S\.cGar\[to\]/);
-  assert.equal((game.match(/scPushTerrAnim\(S, \[\{ i: toC, from: scCityOwner\(S, toC\), to: fid \}\], \{ dur: 1\.2, replace: true \}\);/g) || []).length, 2);
+  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\);\s*\n\s*S\.cGar\[to\] = Math\.max\(6 \* TROOP_SCALE, Math\.round\(att - loss\)\);\s*\n\s*S\.cOwn\[to\] = side;/);
+  assert.ok((game.match(/scPushTerrAnim\(S,/g) || []).length >= 4);
+  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: side \}\], \{ dur: 1\.3, replace: true \}\)/);
   assert.match(game, /oldCities\.map\(\(i\) => \(\{ i, from: fid, to: 'p' \}\)\), \{ dur: 1\.15, waveSpan: 2\.15, replace: true \}/);
   assert.match(game, /if \(a && a\.from === fid && a\.to === 'p' && !oldCities\.includes\(Number\(k\)\)\) oldCities\.push\(Number\(k\)\);/);
   assert.match(game, /scPushRegionTerrAnim\(S, REGIONS\.findIndex\(\(r\) => r\.id === hot\.id\), fid, \{ dur: 1\.05, waveSpan: 0\.3 \}\);/);
@@ -756,6 +758,95 @@ test('最新迭代：攻城疆域渐染、举国臣服自西向东渐红、城�
   assert.match(game, /if \(curOn && !onLand\(nx, ny \/ ASP\)\) \{/);
   assert.match(game, /const spreadK = clamp\(\(2\.6 - cam\.dist\) \/ 0\.5, 0, 1\);/);
   assert.match(game, /selCity: null, panelOpen: false,/);
+});
+
+test('最新迭代：劝农兴商限一次、百万银两与数十万大军、岁税年征、GDP 面板、行军时间与伏击', () => {
+  // 一、劝农/兴商每局仅一次
+  assert.match(game, /if \(!S\.onceActs\) S\.onceActs = \{ farm: false, trade: false \};/);
+  assert.match(game, /if \(S\.onceActs\.farm\) \{ G\.toast\('劝农每局仅可施行一次，本局已施行过'\); return; \}/);
+  assert.match(game, /if \(S\.onceActs\.trade\) \{ G\.toast\('兴商每局仅可施行一次，本局已施行过'\); return; \}/);
+  assert.match(game, /S\.onceActs\.farm = true;/);
+  assert.match(game, /S\.onceActs\.trade = true;/);
+  assert.match(game, /每局一次·粮草/);
+  assert.match(game, /每局一次·白银/);
+  assert.match(game, /本局已用/);
+  assert.match(game, /onceActs: \{ farm: false, trade: false \}/);
+  // 二、初始银两数十万~数百万、军队数万~数十万
+  assert.match(game, /const SILVER_SCALE = 1000;/);
+  assert.match(game, /const FOOD_SCALE = 1000;/);
+  assert.match(game, /const TROOP_SCALE = 1000;/);
+  assert.match(game, /gold: Math\.round\(def\.gold \* 2 \* SILVER_SCALE\)/);
+  assert.match(game, /food: Math\.round\(def\.food \* FOOD_SCALE\)/);
+  assert.match(game, /troops: Math\.round\(v\[1\] \* TROOP_SCALE\)/);
+  assert.match(game, /Math\.max\(12 \* TROOP_SCALE, Math\.round\(ro\.troops \* 0\.5\)\)/);
+  assert.match(game, /Math\.max\(6 \* TROOP_SCALE, Math\.round\(ro\.troops \* 0\.09\)\)/);
+  assert.match(game, /def\.gold \* 2 \* SILVER_SCALE/);
+  // 三、每年正月自动收一次税
+  assert.match(game, /function scCollectAnnualTax\(G, S\)/);
+  assert.match(game, /function scNextTaxYear\(S\)/);
+  assert.match(game, /if \(prevY != null && S\.date && S\.date\.y !== prevY\) scCollectAnnualTax\(G, S\);/);
+  assert.match(game, /岁赋入库 · \$\{year < 0/);
+  assert.match(game, /年税·可调/);
+  assert.match(game, /每年正月岁首自动征收一次/);
+  const incBlock = game.slice(game.indexOf('function scRealtimeIncomeTick(G, S)'), game.indexOf('function scRealtimeFrame(G, dt)'));
+  assert.doesNotMatch(incBlock, /scTaxIncome\(S\)/);
+  assert.match(incBlock, /const incG = Math\.round\(\(\(S\.mod\.goldTurn \|\| 0\) \* SILVER_SCALE\) \/ 10\);/);
+  // 四、国民生产总值面板
+  assert.match(game, /function scGDP\(S\)/);
+  assert.match(game, /const agri = Math\.round\(c\.pop \* 0\.0068/);
+  assert.match(game, /const craft = Math\.round\(c\.pop \* 0\.0027/);
+  assert.match(game, /const commerce = Math\.round\(c\.pop \* 0\.0022/);
+  assert.match(game, /m\.t === 'gdp'/);
+  assert.match(game, /国 民 生 产 总 值/);
+  assert.match(game, /l: '国民生产总值'/);
+  assert.match(game, /gdp: g\.total/);
+  // 五、行军时间：发兵先建行军队伍、按日推进、抵达才决战；AI 同样行军
+  assert.match(game, /function scMarchDays\(dist, fromReg\)/);
+  assert.match(game, /function scStartRegionMarch\(G, S, side, fromId, toId, opt\)/);
+  assert.match(game, /function scStartCityMarch\(G, S, side, fromCity, toCity, opt\)/);
+  assert.match(game, /function scMarchTickDay\(G, S\)/);
+  assert.match(game, /function scResolveMarch\(G, S, m\)/);
+  assert.match(game, /function scResolveRegionMarch\(G, S, m\)/);
+  assert.match(game, /function scResolveCityMarch\(G, S, m\)/);
+  assert.match(game, /daysLeft: days, delayDays: 0/);
+  assert.match(game, /const days = scMarchDays\(dist, from\);/);
+  assert.match(game, /scMarchTickDay\(G, S\);/);
+  // 玩家区域/城市出征改为开拔行军，不再即时结算
+  const idxPA = game.indexOf('function scPlayerAttack(G, fromId, toId, stratId) {');
+  const paBlock = game.slice(idxPA, idxPA + 2600);
+  assert.match(paBlock, /scStartRegionMarch\(G, S, 'p', fromId, toId/);
+  assert.match(paBlock, /行军约 \$\{m\.totalDays\} 日/);
+  assert.doesNotMatch(paBlock, /const res = scResolveAttack/);
+  const idxCA = game.indexOf('function scCityAttack(G, from, to, stratId) {');
+  const caBlock = game.slice(idxCA, idxCA + 1800);
+  assert.match(caBlock, /scStartCityMarch\(G, S, 'p', from, to/);
+  assert.match(caBlock, /行军约 \$\{m\.totalDays\} 日/);
+  assert.doesNotMatch(caBlock, /S\.cOwn\[to\] = 'p'/);
+  // AI 实时进攻也走行军
+  const idxAi = game.indexOf('function scAiStep(G, S) {');
+  const aiBlock = game.slice(idxAi, game.indexOf('function scSpendAP(G, n)', idxAi));
+  assert.match(aiBlock, /scStartRegionMarch\(G, S, fid, from\.id, toId/);
+  assert.match(aiBlock, /scStartCityMarch\(G, S, fid, fromC, toC/);
+  assert.doesNotMatch(aiBlock, /scResolveAttack\(S, from\.id/);
+  // 六、行军可被伏击：自动伏击 + 玩家设伏 + 行军面板 + 地图标记
+  assert.match(game, /function scMarchAmbushRisk\(S, m\)/);
+  assert.match(game, /function scTryAutoAmbush\(G, S, m\)/);
+  assert.match(game, /function scPlayerAmbush\(G, id\)/);
+  assert.match(game, /行军遭伏击/);
+  assert.match(game, /半道设伏/);
+  assert.match(game, /function scAmbushCost\(\) \{ return 30 \* SILVER_SCALE; \}/);
+  assert.match(game, /m\.t === 'marches'/);
+  assert.match(game, /行 军 队 列/);
+  assert.match(game, /设 伏/);
+  assert.match(game, /function drawMarchOverlays\(t, S, anchors\)/);
+  assert.match(game, /function drawMarchPill\(S\)/);
+  assert.match(game, /伏击风险/);
+  assert.match(game, /行军可遭伏击/);
+  // 七、存档迁移与持久化
+  assert.match(game, /data\.onceActs = Object\.assign\(\{ farm: false, trade: false \}, data\.onceActs \|\| \{\}\);/);
+  assert.match(game, /data\.marches = Array\.isArray\(data\.marches\) \? data\.marches : \[\];/);
+  assert.match(game, /const ECON_VER = 2;/);
+  assert.match(game, /if \(!data\.econV\) \{/);
 });
 
 test('1.8.0 体验服：不推送更新、忽略热更目录，曦月殿开放可玩', () => {
