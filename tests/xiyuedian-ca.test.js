@@ -427,7 +427,7 @@ test('自由实时决策：无回合制、年月日流转、慢节奏 AI、唐�
   // 城标防重叠
   assert.match(game, /function cityLayoutFor\(mapKey\)/);
   assert.match(game, /CITY_LAYOUT_CACHE/);
-  assert.match(game, /const spreadK = clamp\(\(1\.58 - cam\.dist\) \/ 0\.58, 0, 1\)/);
+  assert.match(game, /const spreadK = clamp\(\(2\.6 - cam\.dist\) \/ 0\.5, 0, 1\)/);
   // 修的桥在地图上显示
   assert.match(game, /已修桥梁显形/);
   assert.match(game, /桥 Lv\.\$\{lv\}/);
@@ -565,7 +565,7 @@ test('可玩性优化：州域征伐大战、右侧征伐页签、随机事件�
   assert.match(game, /G\.modal = \{ t: 'attack', from: fromId, to: S\.targetRegion, strat: null, page: 0 \}/);
   assert.match(game, /S\.targetRegion = null; S\.attackTarget = null; S\.attackPick = false;/);
   assert.match(game, /S\.warFrom = toId; S\.selected = toId;/);
-  assert.match(game, /panelOpen: true,/);
+  assert.match(game, /panelOpen: false,/);
   assert.match(game, /tab: 'war',/);
   assert.match(game, /if \(!S\.duel && Math\.random\(\) < 0\.34\) \{\s+const ev = pick\(EVENTS\);\s+G\.modal = \{ t: 'event', ev: ev \};/);
   assert.match(game, /saveAutoScenario\(G, S, true\)/);
@@ -723,6 +723,39 @@ test('最新迭代：删除行动力，新增州域调兵，AI 都城失陷二�
   assert.match(game, /state\.capitals = scInitCapitalsForState\(state\)/);
   assert.match(game, /const capEvts = scHandleCapitalLosses\(G, S\)/);
   assert.match(game, /if \(!data\.capitals \|\| typeof data\.capitals !== 'object'\) data\.capitals = scInitCapitalsForState\(data\)/);
+});
+
+test('最新迭代：攻城疆域渐染、举国臣服自西向东渐红、城市间距再放大与总览全图', () => {
+  // 一、疆域渐变动画引擎
+  assert.match(game, /function scPushTerrAnim\(S, items, opt\)/);
+  assert.match(game, /function scRegionTerrItems\(S, ri, owner\)/);
+  assert.match(game, /function scPushRegionTerrAnim\(S, ri, owner, opt\)/);
+  assert.match(game, /S\.terrAnimQueue\.push\(wave\)/);
+  assert.match(game, /delay: it\.delay != null \? Math\.max\(0, it\.delay\) : \(waveSpan > 0 && maxX > minX \? \(\(CITIES\[it\.i\]\[3\] - minX\) \/ \(maxX - minX\)\) \* waveSpan : 0\)/);
+  assert.match(game, /function scTerrAnimTick\(G, S\)/);
+  assert.match(game, /function territoryAnimCanvasFor\(S, key\)/);
+  assert.match(game, /const blocked = G && \(G\.stratBanner \|\| G\.modal \|\| G\.loading \|\| G\.trans\)/);
+  assert.match(game, /if \(S\.terrAnimQueue\.length && !blocked\) \{/);
+  assert.match(game, /const animCv = territoryAnimCanvasFor\(S, key\);\s*\n\s*const cv = animCv \|\| territoryCanvasFor\(S, key\);/);
+  assert.match(game, /const e = p \* p \* \(3 - 2 \* p\);/);
+  assert.match(game, /terrAnim: \{\}, terrAnimQueue: \[\]/);
+  assert.match(game, /data\.terrAnim = \{\}; data\.terrAnimQueue = \[\];/);
+  // 二、触发点：攻陷州域按城波次渐染；攻陷单城该城渐染；AI 袭城渐染；举国臣服按西→东大波次
+  const idxRegPush = game.indexOf('if (riT >= 0) scPushRegionTerrAnim(S, riT, sideOwner, { dur: 1.05, waveSpan: 0.32 });');
+  const idxRegSync = game.indexOf('to.owner = sideOwner; to.troops = remain; scSyncRegionCities(S, toId, sideOwner);');
+  assert.ok(idxRegPush > 0 && idxRegSync > idxRegPush);
+  assert.match(game, /scPushTerrAnim\(S, \[\{ i: to, from: ownerTo, to: 'p' \}\], \{ dur: 1\.3, replace: true \}\);\s*\n\s*S\.cOwn\[to\] = 'p'; S\.cGar\[to\]/);
+  assert.equal((game.match(/scPushTerrAnim\(S, \[\{ i: toC, from: scCityOwner\(S, toC\), to: fid \}\], \{ dur: 1\.2, replace: true \}\);/g) || []).length, 2);
+  assert.match(game, /oldCities\.map\(\(i\) => \(\{ i, from: fid, to: 'p' \}\)\), \{ dur: 1\.15, waveSpan: 2\.15, replace: true \}/);
+  assert.match(game, /if \(a && a\.from === fid && a\.to === 'p' && !oldCities\.includes\(Number\(k\)\)\) oldCities\.push\(Number\(k\)\);/);
+  assert.match(game, /scPushRegionTerrAnim\(S, REGIONS\.findIndex\(\(r\) => r\.id === hot\.id\), fid, \{ dur: 1\.05, waveSpan: 0\.3 \}\);/);
+  // 三、城市间隔再放大：SEP 0.82% -> 1.65%，CAP 12%，总览即启用，陆地滑动防入海，默认收起侧栏展全图
+  assert.match(game, /const SEP = 0\.0165; const SEP2 = SEP \* SEP; const CAP = 0\.12; const CAP2 = CAP \* CAP;/);
+  assert.match(game, /for \(let iter = 0; iter < 150; iter \+= 1\) \{/);
+  assert.match(game, /const landPolys = landPolygonsUV\(mapKey\);/);
+  assert.match(game, /if \(curOn && !onLand\(nx, ny \/ ASP\)\) \{/);
+  assert.match(game, /const spreadK = clamp\(\(2\.6 - cam\.dist\) \/ 0\.5, 0, 1\);/);
+  assert.match(game, /selCity: null, panelOpen: false,/);
 });
 
 test('1.8.0 体验服：不推送更新、忽略热更目录，曦月殿开放可玩', () => {

@@ -2011,6 +2011,7 @@
     if (!data.factions.neutral) data.factions.neutral = { name: '中立诸侯', aggr: 0.04, neutral: true };
     if (!data.relations || typeof data.relations !== 'object') data.relations = {};
     if (!data.capitals || typeof data.capitals !== 'object') data.capitals = scInitCapitalsForState(data);
+    data.terrAnim = {}; data.terrAnimQueue = [];
     data.owned = Array.isArray(data.owned) ? data.owned : [];
     data.log = Array.isArray(data.log) ? data.log : [def.intro];
     data.turnLog = Array.isArray(data.turnLog) ? data.turnLog : [];
@@ -2077,6 +2078,45 @@
   }
   function scCityOwner(S, i) { if (S.cOwn && S.cOwn[i]) return S.cOwn[i]; const c = CITIES[i]; return S.regions[REGIONS[c[2]].id].owner; }
   function scCityGar(S, i) { return S.cGar ? Math.round(S.cGar[i]) : 0; }
+  // ---- 疆域填色渐变动画：攻陷城池时该城渐染；举国臣服时自西向东逐城易色 ----
+  function scNowSec() { return ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) / 1000; }
+  function scTerrAnimInit(S) {
+    if (!S.terrAnim || typeof S.terrAnim !== 'object') S.terrAnim = {};
+    if (!Array.isArray(S.terrAnimQueue)) S.terrAnimQueue = [];
+  }
+  function scPushTerrAnim(S, items, opt) {
+    if (!S || !Array.isArray(items) || !items.length) return;
+    scTerrAnimInit(S);
+    opt = opt || {};
+    const dur = opt.dur || 1.15; const waveSpan = opt.waveSpan || 0;
+    const clean = items.filter((it) => it && Number.isFinite(it.i) && it.i >= 0 && it.i < CITIES.length && it.from !== it.to);
+    if (!clean.length) return;
+    const idxSet = new Set(clean.map((it) => it.i));
+    if (opt.replace) {
+      Object.keys(S.terrAnim).forEach((k) => { if (idxSet.has(Number(k))) delete S.terrAnim[k]; });
+      S.terrAnimQueue = S.terrAnimQueue.map((w) => Object.assign({}, w, { items: (w.items || []).filter((it) => !idxSet.has(it.i)) })).filter((w) => w.items.length);
+    }
+    let minX = Infinity; let maxX = -Infinity;
+    clean.forEach((it) => { const x = CITIES[it.i][3]; if (x < minX) minX = x; if (x > maxX) maxX = x; });
+    const wave = {
+      items: clean.map((it) => ({
+        i: it.i, from: it.from, to: it.to,
+        delay: it.delay != null ? Math.max(0, it.delay) : (waveSpan > 0 && maxX > minX ? ((CITIES[it.i][3] - minX) / (maxX - minX)) * waveSpan : 0),
+      })),
+      dur,
+    };
+    S.terrAnimQueue.push(wave);
+    if (S.terrAnimQueue.length > 8) S.terrAnimQueue.splice(0, S.terrAnimQueue.length - 8);
+  }
+  function scRegionTerrItems(S, ri, owner) {
+    const items = [];
+    (CITY_BY_REGION[ri] || []).forEach((ci) => { const old = scCityOwner(S, ci); if (old !== owner) items.push({ i: ci, from: old, to: owner }); });
+    return items;
+  }
+  function scPushRegionTerrAnim(S, ri, owner, opt) {
+    const items = scRegionTerrItems(S, ri, owner);
+    if (items.length) scPushTerrAnim(S, items, Object.assign({ dur: 1.05, waveSpan: 0.3, replace: true }, opt || {}));
+  }
   function scSyncRegionCities(S, rid, owner) {
     if (!S.cOwn || !S.cGar) return;
     const reg = S.regions[rid]; const ri = REGIONS.findIndex((r) => r.id === rid);
@@ -2238,6 +2278,20 @@
         choice = Math.random() < relocateChance ? 'relocate' : 'surrender';
       }
       if (choice === 'surrender') {
+        // 举国臣服：收集该势力全部旧城（含刚攻陷、仍在渐变中的城池），自西向东逐步染红
+        const oldCities = [];
+        for (let i = 0; i < CITIES.length; i += 1) if (scCityOwner(S, i) === fid) oldCities.push(i);
+        scTerrAnimInit(S);
+        Object.keys(S.terrAnim).forEach((k) => {
+          const a = S.terrAnim[k];
+          if (a && a.from === fid && a.to === 'p' && !oldCities.includes(Number(k))) oldCities.push(Number(k));
+        });
+        S.terrAnimQueue.forEach((w) => (w.items || []).forEach((it) => {
+          if (it.from === fid && it.to === 'p' && !oldCities.includes(it.i)) oldCities.push(it.i);
+        }));
+        if (oldCities.length) {
+          scPushTerrAnim(S, oldCities.map((i) => ({ i, from: fid, to: 'p' })), { dur: 1.15, waveSpan: 2.15, replace: true });
+        }
         const regNames = [];
         for (const r of REGIONS) {
           if (S.regions[r.id].owner === fid) {
@@ -2321,8 +2375,8 @@
       regions, factions, relations, owned: [],
       mod: { atk: 0, def: 0, recruit: 0, goldTurn: 0, foodTurn: 0, moraleTurn: 0, prestigeTurn: 0, attractionTurn: 0, influenceTurn: 0, techTurn: 0, trade: 0, apMax: 0, pactSun: 0, stability: 0, stratMul: 0 },
       selected: null, log: [introLog], finished: false, win: false, turnLog: [],
-      tab: 'war', rebelN: 0, stratLog: [], winStreak: 0, cOwn, cGar, selCity: null, panelOpen: true,
-      targetRegion: null, warFrom: null, moveFrom: null, moveTo: null, capitals: {},
+      tab: 'war', rebelN: 0, stratLog: [], winStreak: 0, cOwn, cGar, selCity: null, panelOpen: false,
+      targetRegion: null, warFrom: null, moveFrom: null, moveTo: null, capitals: {}, terrAnim: {}, terrAnimQueue: [],
     };
     state.capitals = scInitCapitalsForState(state);
     return state;
@@ -2599,6 +2653,7 @@
         const reg = S.regions[hot.id]; const fid = 'rebel' + (S.rebelN += 1);
         S.factions[fid] = { name: REGION_BY_ID[hot.id].name + '义军', aggr: 0.42, rebel: true };
         S.relations[fid] = { status: 'war', score: 0, napTurns: 0 };
+        scPushRegionTerrAnim(S, REGIONS.findIndex((r) => r.id === hot.id), fid, { dur: 1.05, waveSpan: 0.3 });
         reg.owner = fid; reg.troops = Math.round(16 + reg.troops * 0.55); reg.unrest = 20; scSyncRegionCities(S, hot.id, fid);
         S.morale = clamp(S.morale - 7, 0, 100); S.prestige = clamp(S.prestige - 4, 0, 100); S.rebelCool = 40;
         scLog(S, `⚠ ${REGION_BY_ID[hot.id].name}民变！义军揭竿而起，占据城池`);
@@ -2724,6 +2779,7 @@
       if (atk * aiEdge * rand(0.9, 1.1) > S.cGar[toC] * defM * rand(0.9, 1.1)) {
         const loss = Math.round(atk * 0.4);
         S.cGar[fromC] = Math.max(4, S.cGar[fromC] - atk);
+        scPushTerrAnim(S, [{ i: toC, from: scCityOwner(S, toC), to: fid }], { dur: 1.2, replace: true });
         S.cOwn[toC] = fid; S.cGar[toC] = Math.max(6, atk - loss);
         scHandleCapitalLosses(G, S);
         const toName = CITIES[toC][0]; const flip = scCityFlipCheck(S, ri);
@@ -2893,6 +2949,8 @@
     if (atkPower > defPower) {
       const loss = Math.round(attTroops * (defPower / (atkPower + defPower)) * 0.72);
       const remain = Math.max(8, attTroops - loss);
+      const riT = REGIONS.findIndex((r) => r.id === toId);
+      if (riT >= 0) scPushRegionTerrAnim(S, riT, sideOwner, { dur: 1.05, waveSpan: 0.32 });
       to.owner = sideOwner; to.troops = remain; scSyncRegionCities(S, toId, sideOwner);
       return { win: true, attTroops, attLoss: loss, remain, prevDef: Math.round(defPower), ratio, crossRiver };
     }
@@ -2991,6 +3049,7 @@
       const fid = 'rebel' + (S.rebelN += 1);
       S.factions[fid] = { name: REGION_BY_ID[hot.id].name + '义军', aggr: 0.42, rebel: true };
       S.relations[fid] = { status: 'war', score: 0, napTurns: 0 };
+      scPushRegionTerrAnim(S, REGIONS.findIndex((r) => r.id === hot.id), fid, { dur: 1.05, waveSpan: 0.3 });
       reg.owner = fid; reg.troops = Math.round(16 + reg.troops * 0.55); reg.unrest = 20; scSyncRegionCities(S, hot.id, fid);
       S.morale = clamp(S.morale - 7, 0, 100); S.prestige = clamp(S.prestige - 4, 0, 100);
       rebellion = { name: REGION_BY_ID[hot.id].name };
@@ -3126,6 +3185,7 @@
       if (atk * aiEdge * rand(0.9, 1.1) > S.cGar[toC] * defM * rand(0.9, 1.1)) {
         const loss = Math.round(atk * 0.4);
         S.cGar[fromC] = Math.max(4, S.cGar[fromC] - atk);
+        scPushTerrAnim(S, [{ i: toC, from: scCityOwner(S, toC), to: fid }], { dur: 1.2, replace: true });
         S.cOwn[toC] = fid; S.cGar[toC] = Math.max(6, atk - loss);
         const toName = CITIES[toC][0];
         const flip = scCityFlipCheck(S, ri);
@@ -4701,27 +4761,81 @@
         const uv = cityMapUVFor(mapKey, i);
         x[i] = uv.u; y[i] = uv.v * ASP; ox[i] = x[i]; oy[i] = y[i];
       }
-      const SEP = 0.0082; const SEP2 = SEP * SEP; const CAP = 0.023; const CAP2 = CAP * CAP;
-      for (let iter = 0; iter < 20; iter += 1) {
+      // 陆地掩膜判定：沿海城标只沿陆地滑动，不漂到海上，也避免多城被同时拉回原点
+      const landPolys = landPolygonsUV(mapKey);
+      const pip = (u, v, pts) => {
+        let c = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+          const xi = pts[i][0]; const yi = pts[i][1]; const xj = pts[j][0]; const yj = pts[j][1];
+          if (((yi > v) !== (yj > v)) && (u < ((xj - xi) * (v - yi)) / (yj - yi) + xi)) c = !c;
+        }
+        return c;
+      };
+      const onLand = (u, v) => {
+        for (let k = 0; k < landPolys.length; k += 1) if (pip(u, v, landPolys[k])) return true;
+        return false;
+      };
+      // 城市间隔再放大：防重叠间距约 1.65% 图宽（原 0.82%），默认总览即启用；单城最大偏移 12%
+      const SEP = 0.0165; const SEP2 = SEP * SEP; const CAP = 0.12; const CAP2 = CAP * CAP;
+      const GC = Math.max(1, Math.ceil(1 / SEP)); const GR = Math.max(1, Math.ceil(ASP / SEP));
+      const heads = new Int32Array(GC * GR); const next = new Int32Array(n);
+      const cellX = new Int32Array(n); const cellY = new Int32Array(n);
+      const fx = new Float32Array(n); const fy = new Float32Array(n);
+      const clampX = (v) => Math.max(0.02, Math.min(0.98, v));
+      const clampY = (v) => Math.max(0.02, Math.min(0.98, v));
+      for (let iter = 0; iter < 150; iter += 1) {
+        heads.fill(-1); fx.fill(0); fy.fill(0);
+        for (let i = 0; i < n; i += 1) {
+          const cx = Math.max(0, Math.min(GC - 1, Math.floor(x[i] / SEP)));
+          const cy = Math.max(0, Math.min(GR - 1, Math.floor(y[i] / SEP)));
+          cellX[i] = cx; cellY[i] = cy;
+          const h = cy * GC + cx; next[i] = heads[h]; heads[h] = i;
+        }
+        for (let i = 0; i < n; i += 1) {
+          const cx = cellX[i]; const cy = cellY[i];
+          const gx0 = Math.max(0, cx - 1); const gx1 = Math.min(GC - 1, cx + 1);
+          const gy0 = Math.max(0, cy - 1); const gy1 = Math.min(GR - 1, cy + 1);
+          for (let gy = gy0; gy <= gy1; gy += 1) {
+            for (let gx = gx0; gx <= gx1; gx += 1) {
+              for (let j = heads[gy * GC + gx]; j >= 0; j = next[j]) {
+                if (j <= i) continue;
+                const dx = x[j] - x[i]; const dy = y[j] - y[i];
+                const d2 = dx * dx + dy * dy;
+                if (d2 >= SEP2) continue;
+                let ux; let uy; let d;
+                if (d2 < 1e-12) {
+                  const ang = ((i * 137 + j * 73) % 360) * Math.PI / 180;
+                  ux = Math.cos(ang); uy = Math.sin(ang); d = 0;
+                } else { d = Math.sqrt(d2); ux = dx / d; uy = dy / d; }
+                const push = (SEP - d) * 0.36;
+                fx[i] -= ux * push; fy[i] -= uy * push;
+                fx[j] += ux * push; fy[j] += uy * push;
+              }
+            }
+          }
+        }
         let moved = 0;
         for (let i = 0; i < n; i += 1) {
-          for (let j = i + 1; j < n; j += 1) {
-            let dx = x[j] - x[i]; let dy = y[j] - y[i];
-            const d2 = dx * dx + dy * dy;
-            if (d2 >= SEP2 || d2 < 1e-10) continue;
-            const d = Math.sqrt(d2); const push = (SEP - d) * 0.52;
-            const ux = dx / d; const uy = dy / d;
-            let nxi = x[i] - ux * push; let nyi = y[i] - uy * push;
-            let nxj = x[j] + ux * push; let nyj = y[j] + uy * push;
-            // 单城偏移上限，避免被挤出陆地太远
-            let ddx = nxi - ox[i]; let ddy = nyi - oy[i];
-            if (ddx * ddx + ddy * ddy > CAP2) { nxi = x[i]; nyi = y[i]; }
-            ddx = nxj - ox[j]; ddy = nyj - oy[j];
-            if (ddx * ddx + ddy * ddy > CAP2) { nxj = x[j]; nyj = y[j]; }
-            if (nxi !== x[i] || nyi !== y[i] || nxj !== x[j] || nyj !== y[j]) moved += 1;
-            x[i] = Math.max(0.035, Math.min(0.965, nxi)); y[i] = Math.max(0.04, Math.min(0.96, nyi));
-            x[j] = Math.max(0.035, Math.min(0.965, nxj)); y[j] = Math.max(0.04, Math.min(0.96, nyj));
+          if (fx[i] === 0 && fy[i] === 0) continue;
+          let nx = clampX(x[i] + fx[i]); let ny = clampY(y[i] + fy[i]);
+          const ddx = nx - ox[i]; const ddy = ny - oy[i];
+          const dd2 = ddx * ddx + ddy * ddy;
+          if (dd2 > CAP2) {
+            const dd = Math.sqrt(dd2) || 1;
+            nx = clampX(ox[i] + (ddx / dd) * CAP); ny = clampY(oy[i] + (ddy / dd) * CAP);
           }
+          const curOn = onLand(x[i], y[i] / ASP);
+          if (curOn && !onLand(nx, ny / ASP)) {
+            // 沿“当前点→目标点”二分回退到陆地边界，城标留在陆上并可继续沿海岸滑动
+            let lo = 0; let hi = 1;
+            for (let k = 0; k < 6; k += 1) {
+              const md = (lo + hi) / 2;
+              if (onLand(x[i] + (nx - x[i]) * md, (y[i] + (ny - y[i]) * md) / ASP)) lo = md; else hi = md;
+            }
+            nx = x[i] + (nx - x[i]) * lo * 0.985; ny = y[i] + (ny - y[i]) * lo * 0.985;
+          }
+          if (Math.abs(nx - x[i]) > 1e-6 || Math.abs(ny - y[i]) > 1e-6) moved += 1;
+          x[i] = nx; y[i] = ny;
         }
         if (!moved) break;
       }
@@ -4861,9 +4975,104 @@
       TERRITORY_CACHE[key] = { sig, canvas: off };
       return off;
     }
+    // ---- 疆域渐变动画的逐帧渲染：新城主颜色按入城时间缓动过渡；举国臣服按经纬由西向东依次起波 ----
+    const OWNER_RGB_CACHE = {};
+    function ownerRgbOf(owner) {
+      if (!OWNER_RGB_CACHE[owner]) OWNER_RGB_CACHE[owner] = hexToRgbArr(scOwnerColor(owner));
+      return OWNER_RGB_CACHE[owner];
+    }
+    const TERRITORY_ANIM_CACHE = {};
+    function scTerrAnimTick(G, S) {
+      scTerrAnimInit(S);
+      const now = scNowSec();
+      Object.keys(S.terrAnim).forEach((k) => {
+        const a = S.terrAnim[k];
+        if (!a) { delete S.terrAnim[k]; return; }
+        if (now > a.t0 + (a.delay || 0) + (a.dur || 0) + 0.12) delete S.terrAnim[k];
+      });
+      const blocked = G && (G.stratBanner || G.modal || G.loading || G.trans);
+      if (S.terrAnimQueue.length && !blocked) {
+        const q = S.terrAnimQueue; S.terrAnimQueue = [];
+        q.forEach((w) => {
+          (w.items || []).forEach((it) => {
+            S.terrAnim[it.i] = { from: it.from, to: it.to, t0: now, delay: it.delay || 0, dur: w.dur || 1.15 };
+          });
+        });
+      }
+    }
+    function territoryAnimCanvasFor(S, key) {
+      const anim = (S && S.terrAnim) || {};
+      const queue = (S && Array.isArray(S.terrAnimQueue)) ? S.terrAnimQueue : [];
+      const hasActive = Object.keys(anim).length > 0;
+      const hasQueue = queue.length > 0;
+      if (!hasActive && !hasQueue) return null;
+      const geo = territoryGeo(key);
+      const now = scNowSec();
+      let pending = null;
+      if (hasQueue) {
+        pending = {};
+        queue.forEach((w) => (w.items || []).forEach((it) => { pending[it.i] = it; }));
+      }
+      const cityOwners = new Array(CITIES.length);
+      const cityRgb = new Array(CITIES.length);
+      let animating = false;
+      for (let i = 0; i < CITIES.length; i += 1) {
+        const own = scCityOwner(S, i); let visOwn = own;
+        let col = ownerRgbOf(own);
+        const a = anim[i];
+        if (a) {
+          const p = (now - a.t0 - (a.delay || 0)) / (a.dur || 1.15);
+          if (p <= 0) { col = ownerRgbOf(a.from); visOwn = a.from; animating = true; }
+          else if (p < 1) {
+            const e = p * p * (3 - 2 * p);
+            const fr = ownerRgbOf(a.from); const tr = ownerRgbOf(a.to);
+            col = [Math.round(lerp(fr[0], tr[0], e)), Math.round(lerp(fr[1], tr[1], e)), Math.round(lerp(fr[2], tr[2], e))];
+            animating = true;
+          }
+        } else if (pending && pending[i]) {
+          col = ownerRgbOf(pending[i].from); visOwn = pending[i].from; animating = true;
+        }
+        cityOwners[i] = visOwn;
+        cityRgb[i] = col;
+      }
+      if (!animating) return null;
+      let rec = TERRITORY_ANIM_CACHE[key];
+      if (!rec || !rec.canvas) {
+        const cv = document.createElement('canvas'); cv.width = TERR_W; cv.height = TERR_H;
+        const cctx2 = cv.getContext('2d');
+        rec = TERRITORY_ANIM_CACHE[key] = { canvas: cv, ctx: cctx2, img: cctx2.createImageData(TERR_W, TERR_H) };
+      }
+      const data = rec.img.data; const cell = geo.cell;
+      const total = TERR_W * TERR_H;
+      for (let p = 0; p < total; p += 1) {
+        const ci = cell[p]; const q = p * 4;
+        if (ci < 0) { data[q + 3] = 0; continue; }
+        const col = cityRgb[ci] || [140, 120, 90];
+        data[q] = col[0]; data[q + 1] = col[1]; data[q + 2] = col[2]; data[q + 3] = 88;
+      }
+      // 势力交界描边：按当前（渐变中的）颜色加深，边界随城色一起柔和变化
+      for (let y = 0; y < TERR_H; y += 1) {
+        for (let x = 0; x < TERR_W; x += 1) {
+          const p = y * TERR_W + x; const ci = cell[p]; if (ci < 0) continue;
+          const own = cityOwners[ci]; let edge = false;
+          if (x + 1 < TERR_W && cell[p + 1] >= 0 && cityOwners[cell[p + 1]] !== own) edge = true;
+          else if (x > 0 && cell[p - 1] >= 0 && cityOwners[cell[p - 1]] !== own) edge = true;
+          else if (y + 1 < TERR_H && cell[p + TERR_W] >= 0 && cityOwners[cell[p + TERR_W]] !== own) edge = true;
+          else if (y > 0 && cell[p - TERR_W] >= 0 && cityOwners[cell[p - TERR_W]] !== own) edge = true;
+          if (edge) {
+            const col = cityRgb[ci] || [140, 120, 90]; const q = p * 4;
+            data[q] = Math.round(col[0] * 0.55); data[q + 1] = Math.round(col[1] * 0.55); data[q + 2] = Math.round(col[2] * 0.55); data[q + 3] = 182;
+          }
+        }
+      }
+      rec.ctx.putImageData(rec.img, 0, 0);
+      return rec.canvas;
+    }
     function drawTerritoryWash(S, key, iw, ih) {
       try {
-        const cv = territoryCanvasFor(S, key);
+        if (S && S.def) scTerrAnimTick(G, S);
+        const animCv = territoryAnimCanvasFor(S, key);
+        const cv = animCv || territoryCanvasFor(S, key);
         if (!cv) return;
         ctx.save();
         ctx.imageSmoothingEnabled = true;
@@ -4966,7 +5175,7 @@
 
       // 城池锚点：使用配准后的 uv 投到画框，确保每座城落在舆图对应地理位置上
       const anchors = { ok: true, cities: new Array(CITIES.length) };
-      const spreadK = clamp((1.58 - cam.dist) / 0.58, 0, 1);
+      const spreadK = clamp((2.6 - cam.dist) / 0.5, 0, 1);
       for (let i = 0; i < CITIES.length; i += 1) {
         const uv = cityDisplayUV(key, i, spreadK);
         const p = scMapProjectUV(uv.u, uv.v);
@@ -6082,6 +6291,7 @@
         S.attackTarget = null;
         const loss = Math.round(att * Math.min(0.7, defP / (atkP + defP)));
         S.cGar[from] = Math.max(4, S.cGar[from] - att);
+        scPushTerrAnim(S, [{ i: to, from: ownerTo, to: 'p' }], { dur: 1.3, replace: true });
         S.cOwn[to] = 'p'; S.cGar[to] = Math.max(6, att - loss);
         S.prestige = clamp(S.prestige + 2, 0, 100); S.influence = clamp(S.influence + 1, 0, 100); S.winStreak += 1;
         const res = { ratio: att / Math.max(1, Math.round(defP / atkMul)), attTroops: att, attLoss: loss };
@@ -6917,7 +7127,7 @@
     G.leaveBattle = G.leaveDuel;
 
     // 测试/调试入口
-    G.debug = { scAction, scBuild, scPlayerAttack, scRegionWinChance, warSourceId, scFactionTint, scMoveTroops, scHandleCapitalLosses, scInitCapitalsForState, scBestRemainingCity, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS, scScenarioFactions, scFactionPreview, scPlayerFactionDefaultName, saveScenarioSlot, loadScenarioSlot, deleteScenarioSlot, loadScenarioSaves, restoreScenarioFromSave, saveAutoScenario, findLatestSaveForScenario, SAVE_SLOTS };
+    G.debug = { scAction, scBuild, scPlayerAttack, scCityAttack, scResolveAttack, scRegionWinChance, warSourceId, scFactionTint, scMoveTroops, scHandleCapitalLosses, scInitCapitalsForState, scBestRemainingCity, scPushTerrAnim, scRegionTerrItems, territoryAnimCanvasFor, scTerrAnimTick, cityLayoutFor, cityDisplayUV, cityMapUVFor, scEndTurn, scPolicyApply, scDiploAction, scFindPolicy, scAllPolicies, scResolveAttack, judgeStratagem, scStats, scCities, scTaxIncome, scRecruitAvail, scRecruitPlan, scPower, newScenarioState, newDuelScenarioState, duelPackWorld, duelApplyWorld, duelAfter, findTangScenarioIdx, scCheck, scCityAttack, scCityOwner, scCityGar, scCityFlipCheck, cityAdj, clickCity, clickRegion, territoryGeo, territoryCanvasFor, landPolygonsUV, ensureScene3D, startLoading, startTransition, drawLoading, drawTransition, CITIES, POLICY_LIBRARY, STRATAGEMS, SCENARIOS, scScenarioFactions, scFactionPreview, scPlayerFactionDefaultName, saveScenarioSlot, loadScenarioSlot, deleteScenarioSlot, loadScenarioSaves, restoreScenarioFromSave, saveAutoScenario, findLatestSaveForScenario, SAVE_SLOTS };
     // 兼容热更新/外部调试
     G.openScenario = function (i, factionId) {
       G.loading = null; G.trans = null;
