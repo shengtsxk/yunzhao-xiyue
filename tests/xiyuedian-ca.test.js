@@ -935,3 +935,65 @@ test('最新迭代：城市调兵（任意城互调）、任意城出兵与可�
   assert.match(game, /const pStep = 1 - Math\.exp\(-uiDt \* 15\);/);
   assert.match(game, /const tabA = clamp\(1 - pk \* 1\.35, 0, 1\);/);
 });
+
+test('最新迭代：修复选中城离屏崩 UI、城市设伏、都护府与武将系统', () => {
+  // 一、修复：选中的我方城池离屏、敌城目标仍在屏内时，远距奔袭虚线不再空引用导致整帧中断
+  assert.match(game, /if \(atkIdx >= 0 && ca\[atkIdx\] && ca\[sel\] && scCityOwner\(S, atkIdx\) !== 'p'\) \{\s*\n\s*const sa = ca\[sel\]; const ta = ca\[atkIdx\];/);
+  // 二、城市设伏：状态/逻辑/显示/触发/清理
+  assert.match(game, /protectorates: \{\}, cityAmbushes: \{\}, generals: \[\], generalPool: \[\],/);
+  assert.match(game, /function scSetCityAmbush\(G, cityIdx\)/);
+  assert.match(game, /function scTryCityAmbush\(G, S, m\)/);
+  assert.match(game, /S\.cityAmbushes\[cityIdx\] = \{ baseChance, at: scDateStr\(S\) \};/);
+  assert.match(game, /scTryCityAmbush\(G, S, m\);/);
+  assert.match(game, /delete S\.cityAmbushes\[ci\];/);
+  assert.match(game, /btn\(ctx, \{ x: ex \+ 134, y: ey, w: 64, h: 60 \}, hasAmb \? '已设伏' : '设 伏'/);
+  assert.match(game, /scSetCityAmbush\(G, S\.selCity\);/);
+  assert.match(game, /城市设伏标记：城头紫色「伏」字令旗，呼吸闪烁/);
+  assert.match(game, /const bx = a\.x \+ Math\.max\(sz \* 0\.8, 14\) \+ 10; const by = a\.y - sz \* 0\.45;/);
+  assert.match(game, /if \(S\.cityAmbushes\) for \(const ci of ids\) delete S\.cityAmbushes\[ci\];/);
+  assert.match(game, /伏击成功！\$\{fac\}行军至\$\{cname\}城下中伏/);
+  // 三、都护府：设立条件/费用/效果/地图匾额/存档
+  assert.match(game, /function scProtectorateCost\(\) \{ return 60 \* 10 \* SILVER_SCALE; \}/);
+  assert.match(game, /function scProtectorateDef\(S, rid\)/);
+  assert.match(game, /function scIsBorderRegion\(S, rid\)/);
+  assert.match(game, /function scFoundedProtectorate\(G, rid\)/);
+  assert.match(game, /都护府须设于与敌接壤的边域州府/);
+  assert.match(game, /S\.protectorates\[rid\] = \{ founded: scDateStr\(S\) \};/);
+  assert.match(game, /if \(S\.protectorates && S\.protectorates\[rid\] && S\.regions\[rid\] && S\.regions\[rid\]\.owner === 'p'\) b \+= 0\.15;/);
+  assert.match(game, /if \(defOwner === 'p'\) defBonus \*= 1 \+ scProtectorateDef\(S, toId\) \+ scGeneralRegionBonus\(S, toId\)\.def;/);
+  assert.match(game, /if \(ownerTo === 'p'\) defMul \*= 1 \+ scProtectorateDef\(S, REGIONS\[riTo\]\.id\) \+ scGeneralCityBonus\(S, to\)\.def;/);
+  assert.match(game, /S\.prestige = clamp\(S\.prestige \+ \(S\.mod\.prestigeTurn \+ nProt \+ \(S\.influence > 70 \? 1 : 0\)\) \/ 10, 0, 100\);/);
+  assert.match(game, /都护府匾额：金褐描边题签 \+ 都护姓名/);
+  assert.match(game, /btn\(ctx, \{ x: ex, y: ey, w: 96, h: 60 \}, '都护府'/);
+  assert.match(game, /m\.t === 'protectorate'/);
+  assert.match(game, /if \(!data\.protectorates \|\| typeof data\.protectorates !== 'object'\) data\.protectorates = \{\};/);
+  // 四、武将：名册/初始/招揽/委任/加成/界面/存档
+  assert.match(game, /const GENERAL_TRAITS = \{/);
+  assert.match(game, /const GENERAL_ROSTER = \{/);
+  assert.match(game, /tang: \[[\s\S]*?name: '李靖'[\s\S]*?name: '郭子仪'/);
+  assert.match(game, /function scRosterForState\(S\)/);
+  assert.match(game, /function scNormalizeGeneralState\(data\)/);
+  assert.match(game, /scNormalizeGeneralState\(state\);/);
+  assert.match(game, /function scGeneralPostBonus\(S, post\)/);
+  assert.match(game, /function scGeneralCityBonus\(S, cityIdx\)/);
+  assert.match(game, /function scGeneralRegionBonus\(S, rid\)/);
+  assert.match(game, /function scRecruitGeneral\(G, gid\)/);
+  assert.match(game, /function scAssignGeneral\(S, gid, type, id\)/);
+  assert.match(game, /if \(side === 'p'\) atkMul \*= 1 \+ scGeneralCityBonus\(S, from\)\.atk;/);
+  assert.match(game, /if \(isPlayer\) atkBonus \*= 1 \+ scGeneralRegionBonus\(S, fromId\)\.atk;/);
+  assert.match(game, /atkMul \*= 1 \+ scGeneralCityBonus\(S, m\.from\)\.atk;/);
+  assert.match(game, /attP \*= 1 \+ \(srcCity != null \? scGeneralCityBonus\(S, srcCity\)\.atk : scGeneralRegionBonus\(S, m\.from\)\.atk\);/);
+  assert.match(game, /m\.t === 'generals'/);
+  assert.match(game, /武 将 府/);
+  assert.match(game, /m\.t === 'genRegionPick'/);
+  assert.match(game, /mode: 'genCity'/);
+  assert.match(game, /const isGenCity = m\.mode === 'genCity';/);
+  assert.match(game, /if \(isGenCity\) \{\n\s+genPick = Array\.isArray\(S\.generals\) \? S\.generals\.find\(\(g\) => g\.gid === m\.genGid\) : null;/);
+  assert.match(game, /if \(scAssignGeneral\(S, m\.genGid, 'city', it\.i\)\)/);
+  assert.match(game, /scNormalizeGeneralState\(data\);/);
+  assert.match(game, /l: '将', small: false, fn: \(\) => \{ G\.modal = \{ t: 'generals', page: 0, rpage: 0 \}; \}/);
+  assert.match(game, /const y = 248 \+ i \* 40; const sz = 38;/);
+  assert.match(game, /else if \(g\.post && g\.post\.type === 'region'\) mg\.post = \{ type: 'region', id: String\(g\.post\.id\) \};/);
+  assert.match(game, /都护 · \$\{rg \? rg\.name : '\?'\}/);
+  assert.match(game, /scSetCityAmbush, scTryCityAmbush, scFoundedProtectorate, scProtectorateCost, scProtectorateDef, scIsBorderRegion, scAssignGeneral, scRecruitGeneral, scGeneralCityBonus, scGeneralRegionBonus, scGeneralCost/);
+});
